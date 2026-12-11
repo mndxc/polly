@@ -8,3 +8,4 @@
 - **Discord's built-in soundboard:** Polly could load favorite clips into Discord's own soundboard slots (8 free, up to 48 boosted). Needs confirming.
 - **Hosting provider** and server size (speech recognition may need ~$10–20/month instead of $5).
 - **Collaborator's GitHub username**, needed to add them to the repo.
+- **Clip import format:** the collaborator needs to review `clip-import-format.md` against what his Craig processor actually produces.

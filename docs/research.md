@@ -17,6 +17,6 @@
 | [Proxtx/clipper](https://github.com/Proxtx/clipper) | Clips the last 30 seconds | Rust, no soundboard |
 | [Darkside138/DiscordSoundboard](https://github.com/Darkside138/DiscordSoundboard) | Mature web-panel soundboard | 152 stars, Apache-2.0, no recording |
 | [Discap](https://discap.bot/) | Hosted "Discap, clip that" plus recaps | Closed source |
-| Craig | Records whole sessions, one track per person | Hosted, no clipping/soundboard |
+| Craig | Records whole sessions, one track per person | Hosted, no clipping/soundboard. **Our group already uses it**, and the collaborator processes its recordings into clips (decision 0008). So DAVE recording works in practice |
 
 Discord itself has long-standing feature requests for voice clipping and hasn't built it.

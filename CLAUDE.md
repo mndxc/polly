@@ -11,6 +11,7 @@ A Discord bot. Polly joins the friends' voice channel, keeps a rolling 60-second
 ## Rules that don't change without a new decision record
 - **Everything happens in Discord, plus an optional web page.** Never propose an app that users must install (decision 0001).
 - **Voice is only for capturing clips. Playback is always buttons.** Never add "Polly, play X" (decision 0002).
+- **Two clip sources:** Polly's live clips, and clips uploaded automatically by the collaborator's separate Craig-recording processor (decision 0008). That project lives in its own repo. The interface between them is `docs/clip-import-format.md`: don't change it without both developers agreeing.
 - Check `docs/decisions/` before suggesting a change of direction. If a new decision is made, add a numbered file there (copy the format of the existing ones) and update this file if it changes a rule.
 
 ## The team
