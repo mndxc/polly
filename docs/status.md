@@ -9,6 +9,7 @@ Newest first. Update this at the end of each work session so the other developer
 **Notes**
 - **It feels slow:** the clip appears about 13–16 seconds after saying "clip that". Most of that is by design: the test bot keeps recording 10 seconds *after* the trigger before posting (`/clipconfig length` changes it). The rest is waiting for silence (~1 s), speech-to-text on the Mac's CPU in Docker (~1–3 s) and making and uploading the MP3 (~1–2 s).
 - Because nothing showed up for so long, the owner said "clip that" again, not knowing it had already been heard. No duplicate clip was made: the bot ignores the trigger for 15 seconds after a hit.
+- **Auto-trim silence added to the test bot** (in `polly-sandbox`, not this repo): new clips have the silent start and end cut off, keeping 0.25 s of padding and any pauses in the middle; a clip is never cut below 1 s. Detailed posts show "(trimmed)" and the real length. `CLIP_TRIM_SILENCE=off` in the test bot's `.env` turns it off. This is a first try at the open question on trimming in `open-questions.md`.
 - **Want (not a requirement):** Polly could confirm right away when it hears the trigger, for example by posting "🎙️ Got it, saving…" straight away or playing a short sound in the call, and then post the clip when it's ready.
 
 **Next**
