@@ -9,3 +9,4 @@
 - **Hosting provider** and server size (speech recognition may need ~$10–20/month instead of $5).
 - **Collaborator's GitHub username**, needed to add them to the repo.
 - **Clip import format:** the collaborator needs to review `clip-import-format.md` against what his Craig processor actually produces.
+- **Craig auto-record:** Polly can't start Craig, because bots can't run another bot's slash commands. Craig has its own `/autorecord` command that starts recording when someone joins a chosen channel, but it seems to be for Patreon supporters only. The collaborator should check craig.chat for which tier it needs, what it costs, and whether it fits how his Craig processor picks up recordings.
