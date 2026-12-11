@@ -28,6 +28,10 @@ Newest first. Update this at the end of each work session so the other developer
 - **Who-said-what captions worked:** 4 lines, both speakers, in time order.
 - **Problem found and fixed:** with `after:0`, the last ~0.5 s of speech before "clip that" was cut off, because the clip ended where Whisper thought "clip" started, and Whisper's timings run a little early. Clips now always run until 0.25 s after the trigger phrase finishes, so "clip that" itself is heard at the end. For Polly's own clipping, use the *end* of the trigger phrase, not its start, and allow for timing error.
 
+**Third two-person test: overlapping clips**
+- The owner's clip worked, but Shaboots's "clip that" 7 s later and the owner's second one 10 s later were both ignored: the 15 s cooldown was shared by the whole server. **Changed in the test bot: each person now has their own cooldown.** Repeats from one person are still ignored; two people saying it within 1.5 s make one clip. For Polly: cooldowns should be per person.
+- Whisper heard Shaboots's "clip that" as **"flip that"** twice. Quick workaround: `/clipconfig trigger add flip that`.
+
 **Whisper speed: Docker vs. running directly on the Mac (M1 Pro), measured by Claude on 5 s pieces of real clips**
 
 | Setup | base.en | small.en | medium.en | large-v3-turbo |
@@ -41,7 +45,7 @@ Newest first. Update this at the end of each work session so the other developer
 - The graphics-chip option only works on a Mac, not on the collaborator's Windows PC or a typical cheap cloud server. One option for the always-on Mac: keep the bot in Docker but run only the Whisper helper directly on the Mac. To decide at milestone 3/4.
 
 **Next**
-- Quick check that the end of the clip is no longer cut.
+- Quick check that the end of the clip is no longer cut, and that two people can make overlapping clips.
 - Choose the programming language (milestone 1, step 5): JavaScript looks likely, since discord.js voice receive is now proven. Ask the collaborator, then write decision 0009.
 - Choose the programming language (milestone 1, step 5).
 
