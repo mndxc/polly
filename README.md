@@ -4,6 +4,7 @@ A Discord bot for three friends' gaming sessions. Polly sits in your voice chann
 
 **Status:** planning. No code yet. See [docs/roadmap.md](docs/roadmap.md).
 
+- **Latest progress and next steps: [docs/status.md](docs/status.md)**
 - Decisions so far: [docs/decisions/](docs/decisions/)
 - Research on existing bots and Discord's voice encryption: [docs/research.md](docs/research.md)
 - Still undecided: [docs/open-questions.md](docs/open-questions.md)
