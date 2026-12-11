@@ -14,10 +14,16 @@ Newest first. Update this at the end of each work session so the other developer
 - **Whisper speed (base.en, CPU in Docker on an M1 Pro):** median 1.1 s to transcribe a 3 s window. With one shared Whisper worker, a bigger model may fall behind once several people talk at once.
 - **Want (not a requirement):** Polly could confirm right away when it hears the trigger, for example by posting "🎙️ Got it, saving…" straight away or playing a short sound in the call, and then post the clip when it's ready.
 
+**Two-person test (owner + Shaboots Micheals), checked from the logs and clips by Claude**
+- **Recording works with two people.** 0 Opus decode errors in ~19,000 packets across both speakers; no dropouts inside speech in any of the 10 MP3s; both voices are in the mixed clips. Both people's "clip that" triggered clips, including while both were talking. DAVE caused no problems.
+- Minor: when both talk loudly at once, a few samples clip (hit the maximum level) in the mix. Not audible so far.
+- **Problem: speech recognition fell behind.** Whisper sometimes got stuck repeating itself on Shaboots's short audio windows ("O O O O…", "shirt shirt shirt…", "Mhm. Mhm…"). Those windows took 6–17 s instead of ~1 s. The queue filled up (limit 8), 10 windows were dropped or timed out, and one clip took 29 s to appear. The owner's windows stayed at ~1 s. Likely cause: Whisper retrying at higher "temperature" when its output looks repetitive, which multiplies the time. Fix to try in the test bot: no retries and a cap on output length.
+- Someone still needs to listen to the MP3s by ear for robotic or choppy sound; the automatic check only finds gaps.
+
 **Next**
-- Listen to the MP3s and note whether the audio is clean, or choppy, silent or robotic.
-- Optional: try `/clipconfig length before:10 after:0` to see how fast it posts without the 10-second wait after the trigger.
-- Step 4: repeat the test with a second person in the call.
+- Fix the Whisper slowdown in the test bot and repeat the two-person test.
+- Listen to the MP3s by ear.
+- Choose the programming language (milestone 1, step 5).
 
 ## 2026-12-11: Milestone 0 mostly done, milestone 1 ready to test (owner)
 **Done**
