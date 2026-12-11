@@ -1,0 +1,27 @@
+# Polly: notes for Claude
+
+Read this first. Two people work on this project, each with their own Claude. These files are how the two Claudes stay in sync, because Claude's memory is not shared between machines. **Anything decided has to be written into this repo.**
+
+## What Polly is
+A Discord bot. Polly joins the friends' voice channel, keeps a rolling 60-second buffer of everyone's audio, and saves a clip on "Polly, clip that". Clips and uploaded sounds form a large soundboard that plays back into the voice channel.
+
+## Current status
+**Planning phase, no code yet.** The next step is milestone 1 in `docs/roadmap.md`: prove that a bot can reliably *receive* voice in the friends' Discord server. This is the riskiest part of the project (see `docs/research.md`).
+
+## Rules that don't change without a new decision record
+- **Everything happens in Discord, plus an optional web page.** Never propose an app that users must install (decision 0001).
+- **Voice is only for capturing clips. Playback is always buttons.** Never add "Polly, play X" (decision 0002).
+- Check `docs/decisions/` before suggesting a change of direction. If a new decision is made, add a numbered file there (copy the format of the existing ones) and update this file if it changes a rule.
+
+## The team
+- **Owner** (repo owner, develops on **macOS**, the more experienced coder): reviews and approves the collaborator's pull requests, and may merge their own.
+- **Collaborator** (develops on **Windows**, newer to coding).
+- A third friend uses Polly but doesn't code.
+- Both developers are beginners-to-intermediate. Explain things in plain language, avoid jargon, and say what a command does before running it.
+
+## Working rules
+- **Never commit secrets.** Bot tokens, client secrets and passwords live in `.env`, which is git-ignored. If a token is ever committed, tell the user to reset it in the Discord Developer Portal immediately.
+- Work on a branch and open a pull request. Don't push straight to `main`: merging to `main` will deploy the live bot (once auto-deploy exists).
+- Each developer tests with **their own test bot in their own private test server**, never the real Polly in the real server.
+- Code must work on both macOS and Windows: no hard-coded `/` or `\` paths and no shell-specific scripts without a cross-platform alternative.
+- Programming language: **not decided yet** (see `docs/open-questions.md`). Don't scaffold code until milestone 1 settles it.
