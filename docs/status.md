@@ -18,11 +18,10 @@ Newest first. Update this at the end of each work session so the other developer
 - **Recording works with two people.** 0 Opus decode errors in ~19,000 packets across both speakers; no dropouts inside speech in any of the 10 MP3s; both voices are in the mixed clips. Both people's "clip that" triggered clips, including while both were talking. DAVE caused no problems.
 - Minor: when both talk loudly at once, a few samples clip (hit the maximum level) in the mix. Not audible so far.
 - **Problem: speech recognition fell behind.** Whisper sometimes got stuck repeating itself on Shaboots's short audio windows ("O O O O…", "shirt shirt shirt…", "Mhm. Mhm…"). Those windows took 6–17 s instead of ~1 s. The queue filled up (limit 8), 10 windows were dropped or timed out, and one clip took 29 s to appear. The owner's windows stayed at ~1 s. Likely cause: Whisper retrying at higher "temperature" when its output looks repetitive, which multiplies the time. Fix to try in the test bot: no retries and a cap on output length.
-- Someone still needs to listen to the MP3s by ear for robotic or choppy sound; the automatic check only finds gaps.
+- **Listened by ear (owner): sound quality good overall.** So the recording part of milestone 1 passes: live voice capture works with two people.
 
 **Next**
 - Fix the Whisper slowdown in the test bot and repeat the two-person test.
-- Listen to the MP3s by ear.
 - Choose the programming language (milestone 1, step 5).
 
 ## 2026-12-11: Milestone 0 mostly done, milestone 1 ready to test (owner)
