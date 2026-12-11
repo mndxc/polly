@@ -23,8 +23,14 @@ Newest first. Update this at the end of each work session so the other developer
 - **Correction from the owner: the repetition was real speech.** "O O O O" was "yo yo yo yo yo", and "what up what up" was the owner. We're friends playing games and repeat things on purpose. Whisper's default settings treat repetition as its own mistake and retry, which caused the slowdown. **Rule for Polly: speech recognition must never treat repeated words as an error or filter them out of captions.**
 - **Fixed in the test bot:** Whisper now makes one attempt per audio window (no retries) and has a generous output cap (~20 word-pieces per second of audio) as a safety net. A spoken test of "yo yo yo… what's up what's up… clip that" now transcribes in ~1.1 s with the repeats kept.
 
+**Second two-person test (after the Whisper fix)**
+- **Fixed:** no dropped or timed-out speech. Whisper took ~1.1 s median, 2.5 s at most (was up to 17 s). The clip appeared 4.5 s after "clip that" (was up to 29 s). Repeats like "ah ah ah…" and "yeah yeah yeah…" kept in transcripts.
+- **Who-said-what captions worked:** 4 lines, both speakers, in time order.
+- **Problem found and fixed:** with `after:0`, the last ~0.5 s of speech before "clip that" was cut off, because the clip ended where Whisper thought "clip" started, and Whisper's timings run a little early. Clips now always run until 0.25 s after the trigger phrase finishes, so "clip that" itself is heard at the end. For Polly's own clipping, use the *end* of the trigger phrase, not its start, and allow for timing error.
+
 **Next**
-- Repeat the two-person test to confirm nothing is dropped or delayed (the event log should show no `stt_dropped` or `stt_timeout`).
+- Quick check that the end of the clip is no longer cut.
+- Choose the programming language (milestone 1, step 5): JavaScript looks likely, since discord.js voice receive is now proven. Ask the collaborator, then write decision 0009.
 - Choose the programming language (milestone 1, step 5).
 
 ## 2026-12-11: Milestone 0 mostly done, milestone 1 ready to test (owner)
