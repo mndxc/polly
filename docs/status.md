@@ -20,8 +20,11 @@ Newest first. Update this at the end of each work session so the other developer
 - **Problem: speech recognition fell behind.** Whisper sometimes got stuck repeating itself on Shaboots's short audio windows ("O O O O…", "shirt shirt shirt…", "Mhm. Mhm…"). Those windows took 6–17 s instead of ~1 s. The queue filled up (limit 8), 10 windows were dropped or timed out, and one clip took 29 s to appear. The owner's windows stayed at ~1 s. Likely cause: Whisper retrying at higher "temperature" when its output looks repetitive, which multiplies the time. Fix to try in the test bot: no retries and a cap on output length.
 - **Listened by ear (owner): sound quality good overall.** So the recording part of milestone 1 passes: live voice capture works with two people.
 
+- **Correction from the owner: the repetition was real speech.** "O O O O" was "yo yo yo yo yo", and "what up what up" was the owner. We're friends playing games and repeat things on purpose. Whisper's default settings treat repetition as its own mistake and retry, which caused the slowdown. **Rule for Polly: speech recognition must never treat repeated words as an error or filter them out of captions.**
+- **Fixed in the test bot:** Whisper now makes one attempt per audio window (no retries) and has a generous output cap (~20 word-pieces per second of audio) as a safety net. A spoken test of "yo yo yo… what's up what's up… clip that" now transcribes in ~1.1 s with the repeats kept.
+
 **Next**
-- Fix the Whisper slowdown in the test bot and repeat the two-person test.
+- Repeat the two-person test to confirm nothing is dropped or delayed (the event log should show no `stt_dropped` or `stt_timeout`).
 - Choose the programming language (milestone 1, step 5).
 
 ## 2026-12-11: Milestone 0 mostly done, milestone 1 ready to test (owner)
