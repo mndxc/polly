@@ -28,6 +28,18 @@ Newest first. Update this at the end of each work session so the other developer
 - **Who-said-what captions worked:** 4 lines, both speakers, in time order.
 - **Problem found and fixed:** with `after:0`, the last ~0.5 s of speech before "clip that" was cut off, because the clip ended where Whisper thought "clip" started, and Whisper's timings run a little early. Clips now always run until 0.25 s after the trigger phrase finishes, so "clip that" itself is heard at the end. For Polly's own clipping, use the *end* of the trigger phrase, not its start, and allow for timing error.
 
+**Whisper speed: Docker vs. running directly on the Mac (M1 Pro), measured by Claude on 5 s pieces of real clips**
+
+| Setup | base.en | small.en | medium.en | large-v3-turbo |
+|---|---|---|---|---|
+| In Docker, CPU (what the test bot uses) | ~1.1 s | ~5.1 s | – | – |
+| On the Mac, CPU (faster-whisper) | ~0.3 s | ~1.2 s | – | – |
+| On the Mac, graphics chip (mlx-whisper) | ~0.14 s | ~0.37 s | ~1.1 s | ~1.5 s |
+
+- Docker alone makes Whisper about 3–4× slower on this Mac. Using the graphics chip, a much bigger model costs the same as base.en in Docker does now.
+- Accuracy on these mixed clips was similar for all models; bigger ones mostly got punctuation and short words right. Not tested: whether they fix "clip" being heard as "flip".
+- The graphics-chip option only works on a Mac, not on the collaborator's Windows PC or a typical cheap cloud server. One option for the always-on Mac: keep the bot in Docker but run only the Whisper helper directly on the Mac. To decide at milestone 3/4.
+
 **Next**
 - Quick check that the end of the clip is no longer cut.
 - Choose the programming language (milestone 1, step 5): JavaScript looks likely, since discord.js voice receive is now proven. Ask the collaborator, then write decision 0009.
