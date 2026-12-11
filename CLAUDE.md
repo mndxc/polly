@@ -27,6 +27,7 @@ A Discord bot. Polly joins the friends' voice channel, keeps a rolling 60-second
 - Work on a branch and open a pull request. Don't push straight to `main`: merging to `main` will deploy the live bot (once auto-deploy exists).
 
 ## Pull request routine (do it in one go, no trial and error)
+- **Commit automatically, without asking,** each time a change is finished (a doc updated, a feature working), with a clear message. Commit on the working branch, never on `main`: if you're on `main`, make a branch first. Pushing and pull requests still wait until the end of the session or until the developer says to ship.
 - **One branch and one PR per piece of work** (usually one per session), not one per small edit. The `docs/status.md` entry goes in as the last commit on that same branch, not in its own PR.
 - `main` has a GitHub ruleset ("protect main") that requires 1 approving review. GitHub won't let you approve your own PR, so a plain `gh pr merge` on the owner's PR always fails.
 - **Owner's PRs:** when the owner says to ship or merge, do it all in one step without retrying:
