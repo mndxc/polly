@@ -154,7 +154,11 @@ def add_commands(bot: Polly) -> None:
         except InvalidName as e:
             await interaction.response.send_message(str(e), ephemeral=True)
             return
-        await interaction.response.defer(thinking=True)
+        try:
+            await interaction.response.defer(thinking=True)
+        except discord.HTTPException:
+            lib.delete(interaction.guild.id, sound.id)  # don't leave a half-made sound blocking its name
+            raise
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 source = Path(tmp) / f"upload{Path(file.filename).suffix}"
