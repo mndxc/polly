@@ -48,6 +48,8 @@ class Counts:
         self.dave_failed_examples: list[str] = []
         self.unknown_speaker = 0
         self.opus_errors = 0
+        self.reorder_lost = 0  # packets the add-on threw away while putting late packets back in order
+        self.misplaced = 0  # packets whose timestamp made no sense
 
 
 def add_dave_decryption(vc: voice_recv.VoiceRecvClient, counts: Counts) -> None:
@@ -106,7 +108,13 @@ class Recorder(voice_recv.AudioSink):
         if ssrc not in self._origin:
             self._origin[ssrc] = (ts, int((time.monotonic() - self.start) * RATE))
         first_ts, first_offset = self._origin[ssrc]
-        offset = first_offset + ((ts - first_ts) & 0xFFFFFFFF)
+        diff = (ts - first_ts) & 0xFFFFFFFF
+        if diff >= 2**31:  # a packet from slightly *before* the first one (they can arrive out of order)
+            diff -= 2**32
+        offset = first_offset + diff
+        if offset < 0 or offset > (time.monotonic() - self.start + 10) * RATE:
+            self.counts.misplaced += 1
+            return
         self.chunks[user.id].append((offset, data.pcm))
 
     def cleanup(self) -> None:
@@ -144,14 +152,19 @@ def write_wav(path: Path, samples: np.ndarray) -> Path:
     return path
 
 
-class OpusErrorCounter(logging.Handler):
+class AddOnProblemCounter(logging.Handler):
+    """Counts the add-on's warnings and errors for the report."""
+
     def __init__(self, counts: Counts) -> None:
-        super().__init__(logging.ERROR)
+        super().__init__(logging.WARNING)
         self.counts = counts
 
     def emit(self, record: logging.LogRecord) -> None:
-        if "opus" in record.getMessage().lower() or "decod" in record.getMessage().lower():
+        if record.levelno >= logging.ERROR:
             self.counts.opus_errors += 1
+            print(f"ERROR: {record.getMessage()}")
+        elif "lost being flushed" in record.msg:
+            self.counts.reorder_lost += int(record.args[0])  # type: ignore[index]
 
 
 async def run(client: discord.Client, seconds: int, counts: Counts) -> None:
@@ -185,7 +198,7 @@ async def run(client: discord.Client, seconds: int, counts: Counts) -> None:
     await vc.disconnect()
 
     folder = ROOT / "data" / "record-test" / datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-    files = recorder.save(folder)
+    files = await asyncio.to_thread(recorder.save, folder)  # off the main loop, so Discord isn't kept waiting
     report(recorder, counts, files, folder)
 
 
@@ -202,6 +215,12 @@ def report(recorder: Recorder, counts: Counts, files: list[Path], folder: Path) 
         print(f"    e.g. {example}")
     if counts.unknown_speaker:
         print(f"• {counts.unknown_speaker} packets arrived before Discord said who was talking (normal if a few)")
+    received = sum(counts.packets.values())
+    if received:
+        print(f"• Lost while reordering late packets: {counts.reorder_lost} "
+              f"({counts.reorder_lost / received:.1%}, about {counts.reorder_lost * 0.02:.1f} s)")
+    if counts.misplaced:
+        print(f"• Packets with impossible timing, skipped: {counts.misplaced}")
     print(f"• Audio decoding errors: {counts.opus_errors}")
     failed = counts.dave_failed + counts.opus_errors
     if counts.packets and failed <= max(5, total // 100):
@@ -224,7 +243,9 @@ def main() -> None:
         sys.exit("DISCORD_BOT_TOKEN is missing from .env.")
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
     counts = Counts()
-    logging.getLogger("discord.ext.voice_recv").addHandler(OpusErrorCounter(counts))
+    opus_log = logging.getLogger("discord.ext.voice_recv.opus")
+    opus_log.addHandler(AddOnProblemCounter(counts))
+    opus_log.propagate = False  # its warnings go in the report instead of flooding the screen
     load_opus()
 
     intents = discord.Intents.default()
