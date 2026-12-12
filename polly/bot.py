@@ -41,6 +41,7 @@ class Polly(discord.Client):
         self._clip_locks: dict[int, asyncio.Lock] = {}
         self._last_clip: dict[int, tuple[float, str]] = {}  # server -> (when, clip name)
         self._tasks: set[asyncio.Task] = set()
+        self._panels_refreshed = False
         self.tree.on_error = self.on_command_error  # type: ignore[method-assign]
         add_commands(self)
 
@@ -64,6 +65,13 @@ class Polly(discord.Client):
 
     async def on_ready(self) -> None:
         log.info("Logged in as %s in %d server(s)", self.user, len(self.guilds))
+        if not self._panels_refreshed:  # on_ready also runs after reconnects; once is enough
+            self._panels_refreshed = True
+            for guild in self.guilds:  # so new buttons and wording show up without running /panel again
+                try:
+                    await self.refresh_panels(guild)
+                except discord.HTTPException as e:
+                    log.warning("Couldn't update the soundboard in %s: %s", guild.name, e)
 
     async def on_voice_state_update(self, member: discord.Member, before, after) -> None:
         if self.user and member.id == self.user.id and after.channel is None:
