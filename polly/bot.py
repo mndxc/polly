@@ -26,7 +26,15 @@ class Polly(discord.Client):
         self.sync_commands = sync_commands
         self.tree = app_commands.CommandTree(self)
         self._panel_locks: dict[int, asyncio.Lock] = {}
+        self.tree.on_error = self.on_command_error  # type: ignore[method-assign]
         add_commands(self)
+
+    async def on_command_error(self, interaction: discord.Interaction, error: app_commands.AppCommandError) -> None:
+        if isinstance(error, app_commands.CommandNotFound):
+            return  # another program using the same bot token (the test clip bot) handles it
+        log.error("Command failed", exc_info=error)
+        if not interaction.response.is_done():
+            await interaction.response.send_message("Something went wrong.", ephemeral=True)
 
     async def setup_hook(self) -> None:
         self.add_dynamic_items(panel.PlayButton)
