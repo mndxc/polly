@@ -74,3 +74,34 @@ def test_not_a_sound_file_is_refused(tmp_path):
     with pytest.raises(audio.AudioError):
         audio.prepare(src, tmp_path / "out.wav")
     assert not (tmp_path / "out.wav").exists()
+
+
+def test_trim_silence_keeps_padding_and_pauses():
+    rate = audio.SAMPLE_RATE
+    quiet = np.zeros((rate * 2, 2), np.float32)
+    talk = np.repeat(tone(0.5, level=0.3)[:, None], 2, axis=1)
+    clip = np.concatenate([quiet, talk, quiet[: rate // 2], talk, quiet])
+    out = audio.trim_silence(clip)
+    assert len(out) / rate == pytest.approx(0.5 + 0.5 + 0.5 + 2 * audio.TRIM_PADDING, abs=0.03)
+    assert audio.trim_silence(quiet) is None
+
+
+def test_trim_silence_never_below_one_second():
+    rate = audio.SAMPLE_RATE
+    blip = np.repeat(tone(0.1, level=0.3)[:, None], 2, axis=1)
+    quiet = np.zeros((rate * 2, 2), np.float32)
+    out = audio.trim_silence(np.concatenate([quiet, blip, quiet]))
+    assert len(out) == rate * audio.MIN_CLIP_SECONDS
+
+
+def test_cut():
+    samples = np.zeros((audio.SAMPLE_RATE * 10, 2), np.float32)
+    assert len(audio.cut(samples, 2, 3)) == audio.SAMPLE_RATE * 5
+    with pytest.raises(audio.AudioError):
+        audio.cut(samples, 6, 4)
+
+
+def test_mp3_preview(tmp_path):
+    samples = np.repeat(tone(1.0, level=0.3)[:, None], 2, axis=1)
+    audio.write_mp3(tmp_path / "x.mp3", samples)
+    assert audio.decode(tmp_path / "x.mp3").shape[0] == pytest.approx(audio.SAMPLE_RATE, rel=0.05)

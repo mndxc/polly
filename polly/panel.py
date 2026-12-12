@@ -1,7 +1,7 @@
 """Button panels: a "start here" message, then messages full of play buttons.
 
 The start message explains Polly in three steps and has the buttons for
-everything else: add a sound, stop, how to use. So someone who has never typed
+everything else: clip that, add a sound, stop, how to use. So someone who has never typed
 a slash command can use the whole soundboard.
 
 Discord allows 25 buttons per message (5 rows of 5), so a big soundboard is
@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 
 PAGE_SIZE = 25
 CONTROLS_PAGE = -1  # the page number the start message is stored under
+CLIP_ID = "polly:clip"
 ADD_ID = "polly:add"
 STOP_ID = "polly:stop"
 HELP_ID = "polly:help"
@@ -78,7 +79,8 @@ START_TEXT = """\
 **2.** Press a sound's button below. Polly comes into your channel and plays it.
 **3.** Press **⏹️ Stop** to cut it off.
 
-To add your own sound, press **➕ Add a sound**."""
+Something funny just happened? Press **🎬 Clip that**: the last 30 seconds become a new sound.
+To add your own sound file, press **➕ Add a sound**."""
 
 HELP_TEXT = """\
 ## How to use Polly
@@ -86,6 +88,12 @@ HELP_TEXT = """\
 1. Join a voice channel (click its name on the left, under *Voice Channels*).
 2. Press a sound's button on the soundboard. Everyone in the call hears it.
 3. Pressing another button cuts off the first sound. **⏹️ Stop** cuts it off without playing anything.
+
+**Clip that**
+1. While Polly is in your voice channel, press **🎬 Clip that** (or type `/clip`).
+2. The last 30 seconds of the call become a new sound called *clip 1*, *clip 2*… Quiet bits at the start and end are cut off.
+3. Give it a better name with `/rename`. Too long? `/trim` cuts seconds off the start or end. Trimming always starts from the whole clip, so you can try again.
+Polly not in voice yet? `/join` brings it in. It only remembers the last 60 seconds, and nothing is saved unless someone clips. `/privacy` leaves you out of clips.
 
 **Add a sound**
 1. Press **➕ Add a sound**.
@@ -104,6 +112,10 @@ class StartView(discord.ui.View):
 
     def __init__(self) -> None:
         super().__init__(timeout=None)
+
+    @discord.ui.button(label="Clip that", emoji="🎬", style=discord.ButtonStyle.primary, custom_id=CLIP_ID)
+    async def clip(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await interaction.client.clip_pressed(interaction)  # type: ignore[attr-defined]
 
     @discord.ui.button(label="Add a sound", emoji="➕", style=discord.ButtonStyle.success, custom_id=ADD_ID)
     async def add(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:

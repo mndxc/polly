@@ -76,3 +76,28 @@ def test_panels(lib):
     assert [p.message_id for p in lib.panels(1)] == [1000, 1001]
     lib.remove_panel(1000)
     assert [p.message_id for p in lib.panels(1)] == [1001]
+
+
+def test_clip_names_count_up(lib):
+    assert lib.next_clip_name(1) == "clip 1"
+    add(lib, "clip 1")
+    add(lib, "Clip 7")
+    add(lib, "clip that")
+    assert lib.next_clip_name(1) == "clip 8"
+    assert lib.next_clip_name(2) == "clip 1"
+
+
+def test_delete_removes_the_untrimmed_original_too(lib):
+    s = add(lib, "long")
+    lib.original_path(1, s.id).write_bytes(b"x")
+    lib.delete(1, s.id)
+    assert not lib.original_path(1, s.id).exists()
+
+
+def test_left_out_of_clips(lib):
+    lib.set_left_out(1, 10, True)
+    lib.set_left_out(1, 10, True)
+    lib.set_left_out(2, 11, True)
+    assert lib.left_out(1) == {10}
+    lib.set_left_out(1, 10, False)
+    assert lib.left_out(1) == set()

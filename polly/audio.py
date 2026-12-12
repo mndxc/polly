@@ -104,9 +104,72 @@ def write_wav(path: Path, samples: np.ndarray) -> None:
 
 def prepare(source: Path, destination: Path) -> PreparedSound:
     """Decode, level and save a sound. Raises AudioError if the file can't be used."""
-    samples = decode(source)
+    return save(decode(source), destination)
+
+
+def save(samples: np.ndarray, destination: Path) -> PreparedSound:
+    """Level and save samples as a sound. Raises AudioError if they're too short or silent."""
     if len(samples) < SAMPLE_RATE // 20:
         raise AudioError("That sound is too short.")
     leveled, loudness = level(samples)
     write_wav(destination, leveled)
     return PreparedSound(duration=len(samples) / SAMPLE_RATE, loudness_before=loudness)
+
+
+# --- clips ---
+
+SILENCE_DB = -45.0  # quieter than this (per 20 ms) counts as nobody talking
+TRIM_PADDING = 0.25  # seconds of quiet kept before and after the talking
+MIN_CLIP_SECONDS = 1.0
+
+
+def trim_silence(samples: np.ndarray) -> np.ndarray | None:
+    """Cut the quiet start and end off, keeping a little padding and every pause in the middle.
+
+    Returns None if there's no talking at all.
+    """
+    frame = SAMPLE_RATE // 50
+    frames = len(samples) // frame
+    if frames == 0:
+        return None
+    rms = np.sqrt((samples[: frames * frame].reshape(frames, -1) ** 2).mean(axis=1))
+    loud = np.flatnonzero(rms > 10 ** (SILENCE_DB / 20))
+    if len(loud) == 0:
+        return None
+    pad = int(TRIM_PADDING * SAMPLE_RATE)
+    start = max(0, loud[0] * frame - pad)
+    end = min(len(samples), (loud[-1] + 1) * frame + pad)
+    short = int(MIN_CLIP_SECONDS * SAMPLE_RATE) - (end - start)
+    if short > 0:  # never shorter than MIN_CLIP_SECONDS: grow both ends, within the clip
+        start = max(0, start - short // 2)
+        end = min(len(samples), start + int(MIN_CLIP_SECONDS * SAMPLE_RATE))
+    return samples[start:end]
+
+
+def cut(samples: np.ndarray, cut_start: float, cut_end: float) -> np.ndarray:
+    """Remove seconds from the start and the end. Raises AudioError if too little would be left."""
+    if cut_start < 0 or cut_end < 0:
+        raise AudioError("The seconds to cut can't be negative.")
+    start = int(round(cut_start * SAMPLE_RATE))
+    end = len(samples) - int(round(cut_end * SAMPLE_RATE))
+    if end - start < SAMPLE_RATE // 5:
+        total = len(samples) / SAMPLE_RATE
+        raise AudioError(f"That would leave almost nothing: the untrimmed sound is {total:.1f} s long.")
+    return samples[start:end]
+
+
+def write_mp3(path: Path, samples: np.ndarray) -> None:
+    """Save a copy people can listen to in Discord before playing it to everyone."""
+    with av.open(str(path), "w") as out:
+        stream = out.add_stream("mp3", rate=SAMPLE_RATE, layout="stereo")
+        stream.bit_rate = 128_000
+        pcm = (np.clip(samples, -1.0, 1.0) * 32767).astype("<i2").reshape(1, -1)
+        frame = av.AudioFrame.from_ndarray(pcm, format="s16", layout="stereo")
+        frame.sample_rate = SAMPLE_RATE
+        resampler = av.AudioResampler(format=stream.codec_context.codec.audio_formats[0].name, layout="stereo",
+                                      rate=SAMPLE_RATE, frame_size=stream.codec_context.frame_size or None)
+        for f in [*resampler.resample(frame), *resampler.resample(None)]:
+            for packet in stream.encode(f):
+                out.mux(packet)
+        for packet in stream.encode(None):
+            out.mux(packet)

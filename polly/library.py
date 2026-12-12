@@ -1,10 +1,13 @@
 """The list of sounds and button panels, kept in a small SQLite database file.
 
-The audio itself lives next to it, in sounds/<server id>/<sound id>.wav.
+The audio itself lives next to it, in sounds/<server id>/<sound id>.wav. A sound
+that has been trimmed also keeps its untrimmed version, <sound id>.original.wav,
+so every trim starts from the whole sound and can be undone.
 """
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -62,6 +65,11 @@ class Library:
                 plays INTEGER NOT NULL DEFAULT 0,
                 UNIQUE (guild_id, name)
             );
+            CREATE TABLE IF NOT EXISTS left_out (
+                guild_id INTEGER NOT NULL,
+                user_id INTEGER NOT NULL,
+                PRIMARY KEY (guild_id, user_id)
+            );
             CREATE TABLE IF NOT EXISTS panels (
                 message_id INTEGER PRIMARY KEY,
                 guild_id INTEGER NOT NULL,
@@ -83,6 +91,15 @@ class Library:
 
     def sound_path(self, guild_id: int, sound_id: int) -> Path:
         return self.data_dir / "sounds" / str(guild_id) / f"{sound_id}.wav"
+
+    def original_path(self, guild_id: int, sound_id: int) -> Path:
+        return self.data_dir / "sounds" / str(guild_id) / f"{sound_id}.original.wav"
+
+    def next_clip_name(self, guild_id: int) -> str:
+        """"clip 1", "clip 2"…: one more than the highest number in use."""
+        rows = self.db.execute("SELECT name FROM sounds WHERE guild_id = ? AND name LIKE 'clip %'", (guild_id,))
+        numbers = [int(m[1]) for (name,) in rows if (m := re.fullmatch(r"clip (\d+)", name, re.IGNORECASE))]
+        return f"clip {max(numbers, default=0) + 1}"
 
     def reserve(self, guild_id: int, name: str, added_by: int) -> Sound:
         """Add a sound entry (duration filled in later by finish). Raises InvalidName if the name is taken."""
@@ -133,9 +150,23 @@ class Library:
         self.db.execute("DELETE FROM sounds WHERE guild_id = ? AND id = ?", (guild_id, sound_id))
         self.db.commit()
         self.sound_path(guild_id, sound_id).unlink(missing_ok=True)
+        self.original_path(guild_id, sound_id).unlink(missing_ok=True)
 
     def count_play(self, sound_id: int) -> None:
         self.db.execute("UPDATE sounds SET plays = plays + 1 WHERE id = ?", (sound_id,))
+        self.db.commit()
+
+    # --- people who don't want to be in clips (/privacy) ---
+
+    def left_out(self, guild_id: int) -> set[int]:
+        rows = self.db.execute("SELECT user_id FROM left_out WHERE guild_id = ?", (guild_id,))
+        return {r[0] for r in rows}
+
+    def set_left_out(self, guild_id: int, user_id: int, leave_out: bool) -> None:
+        if leave_out:
+            self.db.execute("INSERT OR IGNORE INTO left_out (guild_id, user_id) VALUES (?, ?)", (guild_id, user_id))
+        else:
+            self.db.execute("DELETE FROM left_out WHERE guild_id = ? AND user_id = ?", (guild_id, user_id))
         self.db.commit()
 
     # --- panels (messages holding play buttons) ---

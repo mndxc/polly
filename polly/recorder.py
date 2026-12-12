@@ -1,0 +1,241 @@
+"""Polly's ears: the last 60 seconds of everyone's voice, ready to clip.
+
+While Polly is in a voice channel, every audio packet people send is kept for
+60 seconds, still compressed (about 300 KB per person), then forgotten
+(decision 0003). Nothing is decoded or saved until someone clips. Then the
+packets in the time window are put in order, decoded, lined up in time and
+mixed into one sound.
+
+Why not use the voice add-on's own decoder? It doesn't decrypt Discord's
+end-to-end encryption (DAVE), it leaves filler bytes on some packets, and it
+throws away packets that arrive a little late (see docs/status.md). Keeping
+the raw packets and sorting them only when clipping avoids all three.
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from collections import deque
+from dataclasses import dataclass, field
+from typing import Callable, Protocol
+
+import numpy as np
+
+log = logging.getLogger(__name__)
+
+RATE = 48000
+FRAME_SAMPLES = 960  # 20 ms per packet
+KEEP_SECONDS = 60
+OPUS_SILENCE = b"\xf8\xff\xfe"  # what Discord sends for a moment of silence; never DAVE-encrypted
+MAX_FILLED_GAP = 5  # missing packets in a row that get filled with a smooth guess (100 ms)
+
+
+@dataclass(frozen=True)
+class Packet:
+    arrival: float  # time.monotonic() when it arrived
+    sequence: int  # counts up by 1 per packet the person sends (wraps at 65536)
+    timestamp: int  # counts up by 960 per 20 ms of their audio (wraps at 2**32)
+    opus: bytes  # compressed audio, already decrypted
+
+
+@dataclass
+class Counts:
+    """What happened to incoming packets, for the log."""
+    kept: int = 0
+    unknown_speaker: int = 0  # arrived before Discord told us who it was
+    left_out: int = 0  # from someone who used /privacy to leave themselves out
+    dave_failed: int = 0
+    padding_removed: int = 0
+
+
+@dataclass
+class _Stream:
+    user_id: int
+    packets: deque[Packet] = field(default_factory=deque)
+
+
+class VoiceBuffer:
+    """The last KEEP_SECONDS of audio from everyone in one voice channel. Safe to use from several threads."""
+
+    def __init__(self, keep_seconds: float = KEEP_SECONDS, clock: Callable[[], float] = time.monotonic):
+        self.keep_seconds = keep_seconds
+        self.clock = clock
+        self.counts = Counts()
+        self.listening_since: float | None = None
+        self._streams: dict[int, _Stream] = {}  # by ssrc (Discord's number for one person's audio stream)
+        self._left_out: set[int] = set()
+        self._lock = threading.Lock()
+
+    def start(self) -> None:
+        with self._lock:
+            self._streams.clear()
+            self.listening_since = self.clock()
+
+    def stop(self) -> None:
+        """Forget everything (Polly left the voice channel)."""
+        with self._lock:
+            self._streams.clear()
+            self.listening_since = None
+
+    def leave_out(self, user_ids: set[int]) -> None:
+        """Never keep these people's audio, and forget what was already kept."""
+        with self._lock:
+            self._left_out = set(user_ids)
+            for ssrc in [s for s, stream in self._streams.items() if stream.user_id in self._left_out]:
+                del self._streams[ssrc]
+
+    def add(self, ssrc: int, user_id: int, packet: Packet) -> None:
+        with self._lock:
+            if user_id in self._left_out:
+                self.counts.left_out += 1
+                return
+            stream = self._streams.get(ssrc)
+            if stream is None or stream.user_id != user_id:
+                stream = self._streams[ssrc] = _Stream(user_id)
+            stream.packets.append(packet)
+            self.counts.kept += 1
+            too_old = packet.arrival - self.keep_seconds
+            while stream.packets and stream.packets[0].arrival < too_old:
+                stream.packets.popleft()
+
+    def snapshot(self) -> list[list[Packet]]:
+        """A copy of what's kept right now, one list per audio stream."""
+        with self._lock:
+            too_old = self.clock() - self.keep_seconds
+            for ssrc in [s for s, stream in self._streams.items()
+                         if not stream.packets or stream.packets[-1].arrival < too_old]:
+                del self._streams[ssrc]
+            return [list(stream.packets) for stream in self._streams.values()]
+
+
+class Decoder(Protocol):
+    def decode(self, data: bytes | None, *, fec: bool = False) -> bytes: ...
+
+
+def render(streams: list[list[Packet]], start: float, end: float,
+           make_decoder: Callable[[], Decoder]) -> np.ndarray:
+    """Mix the audio between two moments (time.monotonic() values) into float samples, shape (n, 2)."""
+    length = max(0, int(round((end - start) * RATE)))
+    mix = np.zeros((length, 2), dtype=np.float32)
+    for packets in streams:
+        decoder = make_decoder()
+        for burst in _bursts(packets):
+            anchor = _burst_start(burst)
+            if anchor + (burst[-1][1] + FRAME_SAMPLES) / RATE < start or anchor > end:
+                continue  # entirely outside the window
+            for offset, pcm in _decode_burst(burst, decoder):
+                frame = np.frombuffer(pcm, dtype="<i2").reshape(-1, 2).astype(np.float32) / 32768
+                at = int(round((anchor - start) * RATE)) + offset
+                lo, hi = max(at, 0), min(at + len(frame), length)
+                if lo < hi:
+                    mix[lo:hi] += frame[lo - at : hi - at]
+    return mix
+
+
+# A "burst" is one stretch of someone talking. Discord stops sending when you're
+# quiet, and when you start again the packet counter carries on (+1) but the audio
+# clock jumps ahead by however long you were quiet. Within a burst, packets are
+# placed exactly by the audio clock. Each burst is pinned to real time by its
+# least-delayed packet, so people stay in sync even if their clocks drift.
+
+_Item = tuple[int, int, Packet]  # (sequence counted past 65535, samples since the burst started, packet)
+
+
+def _bursts(packets: list[Packet]) -> list[list[_Item]]:
+    if not packets:
+        return []
+    # count sequence numbers past 65535, in arrival order (late packets are only a little behind)
+    unwrapped: dict[int, Packet] = {}
+    last = None
+    for p in sorted(packets, key=lambda p: p.arrival):
+        seq = p.sequence if last is None else last + ((p.sequence - last % 65536 + 32768) % 65536 - 32768)
+        unwrapped.setdefault(seq, p)  # a packet that came twice is used once
+        last = seq if last is None else max(last, seq)
+    ordered = sorted(unwrapped.items())
+    bursts: list[list[_Item]] = []
+    prev_seq = prev_ts = None
+    burst_ts = 0
+    for seq, p in ordered:
+        expected = None if prev_seq is None else (prev_ts + (seq - prev_seq) * FRAME_SAMPLES) % 2**32
+        if expected is None or p.timestamp != expected or seq - prev_seq > 50:
+            bursts.append([])
+            burst_ts = p.timestamp
+        bursts[-1].append((seq, (p.timestamp - burst_ts) % 2**32, p))
+        prev_seq, prev_ts = seq, p.timestamp
+    return bursts
+
+
+def _burst_start(burst: list[_Item]) -> float:
+    return min(p.arrival - (samples + FRAME_SAMPLES) / RATE for _, samples, p in burst)
+
+
+def _decode_burst(burst: list[_Item], decoder: Decoder):
+    """Yield (sample offset in the burst, pcm) in order, guessing short runs of missing packets."""
+    prev_seq = None
+    for seq, samples, p in burst:
+        if prev_seq is not None:
+            missing = seq - prev_seq - 1
+            for i in range(min(missing, MAX_FILLED_GAP)):
+                guess = decoder.decode(p.opus, fec=True) if i == missing - 1 else decoder.decode(None)
+                yield samples - (missing - i) * FRAME_SAMPLES, guess
+        try:
+            yield samples, decoder.decode(p.opus)
+        except Exception as e:  # a damaged packet: skip it, keep the rest
+            log.debug("Couldn't decode a packet: %s", e)
+        prev_seq = seq
+
+
+# --- hooking into a voice connection ---
+
+
+def listen(vc, buffer: VoiceBuffer) -> None:
+    """Start keeping audio from this voice connection (a voice_recv.VoiceRecvClient) in the buffer."""
+    from discord.ext import voice_recv
+
+    class NoSink(voice_recv.AudioSink):  # the add-on wants one, but packets never reach it
+        def wants_opus(self) -> bool:
+            return True
+
+        def write(self, user, data) -> None:
+            pass
+
+        def cleanup(self) -> None:
+            pass
+
+    buffer.start()
+    vc.listen(NoSink())
+    # Take each packet straight after transport decryption, before the add-on's reorder buffer and decoder.
+    vc._reader.packet_router.feed_rtp = lambda packet: _receive(vc, buffer, packet)
+
+
+def _receive(vc, buffer: VoiceBuffer, packet) -> None:
+    try:
+        data = packet.decrypted_data
+        if not data:
+            return
+        if getattr(packet, "padding", False):
+            # RTP padding: filler at the end, the last byte says how much. The add-on forgets to remove it,
+            # and DAVE looks for its marker at the very end, so it has to go first.
+            n = data[-1]
+            if 0 < n <= len(data):
+                data = data[:-n]
+                buffer.counts.padding_removed += 1
+        user_id = vc._ssrc_to_id.get(packet.ssrc)
+        if user_id is None:
+            buffer.counts.unknown_speaker += 1
+            return
+        session = vc._connection.dave_session
+        if session is not None and vc._connection.dave_protocol_version and data != OPUS_SILENCE:
+            import davey
+
+            try:
+                data = session.decrypt(user_id, davey.MediaType.audio, data)
+            except Exception as e:
+                buffer.counts.dave_failed += 1
+                log.debug("DAVE couldn't decrypt a packet from %s: %s", user_id, e)
+                return
+        buffer.add(packet.ssrc, user_id, Packet(time.monotonic(), packet.sequence, packet.timestamp, bytes(data)))
+    except Exception:  # never let one bad packet stop listening
+        log.exception("Problem with an incoming audio packet")
