@@ -2,6 +2,22 @@
 
 Newest first. Update this at the end of each work session so the other developer (and their Claude) can pick up where things stand.
 
+## 2026-12-11: Python records voice through DAVE; easier soundboard; plan reordered (owner)
+**Done**
+- **Recording in Python works** (milestone 3, step a). `tools/record_test.py` joins whoever is in voice, records 60 s, saves one WAV per person plus a mix, and prints a report. Solo test (owner, AirPods): 0 decryption failures, 0 decoding errors, sounds much better than the first try.
+- Two problems in the `discord-ext-voice-recv` add-on, both worked around in the test, and Polly's real recorder needs the same fixes:
+  1. **It doesn't decrypt DAVE at all.** discord.py already holds the DAVE session (`vc._connection.dave_session`), so we call `davey`'s `decrypt(user_id, MediaType.audio, data)` ourselves after the add-on's transport decryption. Opus silence frames (`f8 ff fe`) are never DAVE-encrypted, so skip them.
+  2. **It ignores RTP padding**, and Discord does use it (~10% of packets). The filler stays on the end, DAVE can't find its `fa fa` marker and says "UnencryptedWhenPassthroughDisabled". Strip it first: the last byte says how many bytes to remove. Without this, recordings sound choppy, and feeding those packets to the decoder crashes it ("corrupted stream"), which stops recording.
+- Still a few tiny gaps (~0.2% of packets, 5 in 42 s of speech): the add-on's reordering buffer throws away packets that arrive slightly out of order. Polly's recorder should wait a little longer for late packets.
+- If a run crashes, Discord can keep the bot "in" voice and not answer the next join (the bot shows in the channel, but the voice server reply never comes). The test now clears that first and retries once.
+- **Soundboard made simpler** for people who don't code: `/panel` posts a start message with three steps and **➕ Add a sound** (a pop-up form with a file box), **⏹️ Stop** and **❓ How to use** buttons. Sounds are A to Z. `/help` added. Plain guide: `docs/how-to-use-polly.md`. Tested in Polly Lab: panel, Add a sound form, playback, Stop and How to use all work. After the commands change, the Discord app may say "this command is outdated": Cmd+R (Ctrl+R on Windows) reloads it.
+- **Decision 0010:** clipping and "Polly, clip that" move up to milestone 3, so the Docker test clip bot can be retired sooner. Milestone 1 counts as done.
+
+**Next**
+- Ship this branch (it includes the soundboard work).
+- Repeat the recording test with two or more people talking over each other (DAVE keys are per person).
+- Then milestone 3 (b): the 60-second rolling buffer and a 🎬 Clip that button, using the fixes above.
+
 ## 2026-12-11: First recording test, solo (owner)
 **Done**
 - Ran milestone 1 steps 1–3 alone in Polly Lab. The bot heard "clip that" every time and posted MP3s to `#clips`.

@@ -1,0 +1,162 @@
+"""The list of sounds and button panels, kept in a small SQLite database file.
+
+The audio itself lives next to it, in sounds/<server id>/<sound id>.wav.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+
+MAX_NAME_LENGTH = 32
+
+
+@dataclass
+class Sound:
+    id: int
+    guild_id: int
+    name: str
+    duration: float
+    added_by: int
+    plays: int
+
+
+@dataclass
+class Panel:
+    guild_id: int
+    channel_id: int
+    message_id: int
+    page: int
+
+
+class InvalidName(ValueError):
+    """A sound name Polly can't accept. The message is shown to the person."""
+
+
+def clean_name(name: str) -> str:
+    name = " ".join(name.split())  # collapse spaces and newlines
+    if not name:
+        raise InvalidName("The name can't be empty.")
+    if len(name) > MAX_NAME_LENGTH:
+        raise InvalidName(f"Names can be at most {MAX_NAME_LENGTH} characters.")
+    return name
+
+
+class Library:
+    def __init__(self, data_dir: Path):
+        self.data_dir = data_dir
+        data_dir.mkdir(parents=True, exist_ok=True)
+        self.db = sqlite3.connect(data_dir / "polly.db")
+        self.db.row_factory = sqlite3.Row
+        self.db.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS sounds (
+                id INTEGER PRIMARY KEY,
+                guild_id INTEGER NOT NULL,
+                name TEXT NOT NULL COLLATE NOCASE,
+                duration REAL NOT NULL,
+                added_by INTEGER NOT NULL,
+                added_at TEXT NOT NULL,
+                plays INTEGER NOT NULL DEFAULT 0,
+                UNIQUE (guild_id, name)
+            );
+            CREATE TABLE IF NOT EXISTS panels (
+                message_id INTEGER PRIMARY KEY,
+                guild_id INTEGER NOT NULL,
+                channel_id INTEGER NOT NULL,
+                page INTEGER NOT NULL
+            );
+            """
+        )
+        # uploads that never finished (Polly stopped halfway): free their names
+        for row in self.db.execute("SELECT guild_id, id FROM sounds WHERE duration = 0").fetchall():
+            self.sound_path(row["guild_id"], row["id"]).unlink(missing_ok=True)
+        self.db.execute("DELETE FROM sounds WHERE duration = 0")
+        self.db.commit()
+
+    def close(self) -> None:
+        self.db.close()
+
+    # --- sounds ---
+
+    def sound_path(self, guild_id: int, sound_id: int) -> Path:
+        return self.data_dir / "sounds" / str(guild_id) / f"{sound_id}.wav"
+
+    def reserve(self, guild_id: int, name: str, added_by: int) -> Sound:
+        """Add a sound entry (duration filled in later by finish). Raises InvalidName if the name is taken."""
+        name = clean_name(name)
+        try:
+            cur = self.db.execute(
+                "INSERT INTO sounds (guild_id, name, duration, added_by, added_at) VALUES (?, ?, 0, ?, ?)",
+                (guild_id, name, added_by, datetime.now(timezone.utc).isoformat()),
+            )
+        except sqlite3.IntegrityError:
+            raise InvalidName(f"There's already a sound called “{name}”.") from None
+        self.db.commit()
+        return Sound(cur.lastrowid, guild_id, name, 0.0, added_by, 0)
+
+    def finish(self, sound_id: int, duration: float) -> None:
+        self.db.execute("UPDATE sounds SET duration = ? WHERE id = ?", (duration, sound_id))
+        self.db.commit()
+
+    def get(self, guild_id: int, sound_id: int) -> Sound | None:
+        row = self.db.execute(
+            "SELECT * FROM sounds WHERE guild_id = ? AND id = ? AND duration > 0", (guild_id, sound_id)
+        ).fetchone()
+        return _sound(row) if row else None
+
+    def find(self, guild_id: int, name: str) -> Sound | None:
+        row = self.db.execute(
+            "SELECT * FROM sounds WHERE guild_id = ? AND name = ? AND duration > 0", (guild_id, name.strip())
+        ).fetchone()
+        return _sound(row) if row else None
+
+    def sounds(self, guild_id: int) -> list[Sound]:
+        """All ready sounds of a server, in the order they were added."""
+        rows = self.db.execute(
+            "SELECT * FROM sounds WHERE guild_id = ? AND duration > 0 ORDER BY id", (guild_id,)
+        ).fetchall()
+        return [_sound(r) for r in rows]
+
+    def rename(self, guild_id: int, sound_id: int, new_name: str) -> str:
+        new_name = clean_name(new_name)
+        try:
+            self.db.execute("UPDATE sounds SET name = ? WHERE guild_id = ? AND id = ?", (new_name, guild_id, sound_id))
+        except sqlite3.IntegrityError:
+            raise InvalidName(f"There's already a sound called “{new_name}”.") from None
+        self.db.commit()
+        return new_name
+
+    def delete(self, guild_id: int, sound_id: int) -> None:
+        self.db.execute("DELETE FROM sounds WHERE guild_id = ? AND id = ?", (guild_id, sound_id))
+        self.db.commit()
+        self.sound_path(guild_id, sound_id).unlink(missing_ok=True)
+
+    def count_play(self, sound_id: int) -> None:
+        self.db.execute("UPDATE sounds SET plays = plays + 1 WHERE id = ?", (sound_id,))
+        self.db.commit()
+
+    # --- panels (messages holding play buttons) ---
+
+    def add_panel(self, guild_id: int, channel_id: int, message_id: int, page: int) -> None:
+        self.db.execute(
+            "INSERT OR REPLACE INTO panels (message_id, guild_id, channel_id, page) VALUES (?, ?, ?, ?)",
+            (message_id, guild_id, channel_id, page),
+        )
+        self.db.commit()
+
+    def panels(self, guild_id: int) -> list[Panel]:
+        rows = self.db.execute(
+            "SELECT * FROM panels WHERE guild_id = ? ORDER BY channel_id, page", (guild_id,)
+        ).fetchall()
+        return [Panel(r["guild_id"], r["channel_id"], r["message_id"], r["page"]) for r in rows]
+
+    def remove_panel(self, message_id: int) -> None:
+        self.db.execute("DELETE FROM panels WHERE message_id = ?", (message_id,))
+        self.db.commit()
+
+
+def _sound(row: sqlite3.Row) -> Sound:
+    return Sound(row["id"], row["guild_id"], row["name"], row["duration"], row["added_by"], row["plays"])
