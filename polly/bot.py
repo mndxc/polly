@@ -75,6 +75,12 @@ class Polly(discord.Client):
                 except discord.HTTPException as e:
                     log.warning("Couldn't update the soundboard in %s: %s", guild.name, e)
 
+    async def on_interaction(self, interaction: discord.Interaction) -> None:
+        # Every button press and command that reaches Polly, so "nothing happened" can be told apart from "never arrived"
+        data = interaction.data or {}
+        what = data.get("custom_id") or (f"/{data['name']}" if "name" in data else interaction.type.name)
+        log.info("Received %s from %s", what, interaction.user)
+
     async def on_voice_state_update(self, member: discord.Member, before, after) -> None:
         if self.user and member.id == self.user.id and after.channel is None:
             buffer = self.buffers.pop(member.guild.id, None)
