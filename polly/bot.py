@@ -51,8 +51,10 @@ class Polly(discord.Client):
         log.error("Command failed", exc_info=error)
         name = interaction.command.name if interaction.command else "?"
         activity.failed(interaction, f"/{name}", str(getattr(error, "original", error)))
-        if not interaction.response.is_done():
-            await interaction.response.send_message("Something went wrong.", ephemeral=True)
+        try:
+            await say(interaction, "Something went wrong.")
+        except discord.HTTPException:
+            pass
 
     async def setup_hook(self) -> None:
         self.add_dynamic_items(panel.PlayButton)
@@ -87,30 +89,30 @@ class Polly(discord.Client):
 
     # --- playing ---
 
-    async def play_sound(self, interaction: discord.Interaction, sound: Sound, via: str) -> None:
+    async def play_sound(self, interaction: discord.Interaction, sound: Sound, via: str) -> bool:
+        """Play a sound for the person who asked. True if it's playing."""
         assert isinstance(interaction.user, discord.Member)
         action = f"play “{sound.name}” ({via})"
         path = self.library.sound_path(sound.guild_id, sound.id)
         if not path.exists():
             activity.failed(interaction, action, "sound file missing")
-            await interaction.response.send_message(f"The file for “{sound.name}” is missing.", ephemeral=True)
-            return
+            await say(interaction, f"The file for “{sound.name}” is missing.")
+            return False
+        await acknowledge(interaction)  # joining voice can take longer than the 3 s Discord waits for an answer
         try:
             vc = await player.play(interaction.user, path)
         except player.PlayError as e:
             await refuse(interaction, action, str(e))
-            return
-        except (discord.ClientException, asyncio.TimeoutError) as e:
-            log.exception("Couldn't join voice")
+            return False
+        except player.JoinError as e:
             activity.failed(interaction, action, f"couldn't join voice: {e}")
-            await interaction.response.send_message(f"Couldn't join your voice channel: {e}", ephemeral=True)
-            return
+            await say(interaction, str(e))
+            return False
         self.start_listening(vc)
         self.library.count_play(sound.id)
         channel = interaction.user.voice.channel if interaction.user.voice else None
         activity.record(interaction, f"{action} in #{channel}")
-        if not interaction.response.is_done():
-            await interaction.response.defer()  # buttons: acknowledge without posting anything
+        return True
 
     async def play_button_pressed(self, interaction: discord.Interaction, sound_id: int) -> None:
         sound = self.library.get(interaction.guild_id or 0, sound_id)
@@ -218,24 +220,26 @@ class Polly(discord.Client):
     async def join(self, interaction: discord.Interaction, action: str) -> None:
         """Bring Polly into the member's voice channel and start listening."""
         assert isinstance(interaction.user, discord.Member)
+        if interaction.user.voice is None or interaction.user.voice.channel is None:
+            await refuse(interaction, action, "Join a voice channel first, then try again.")
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)  # joining can take a while
         try:
             vc = await player.connect(interaction.user)
         except player.PlayError:
             await refuse(interaction, action, "Join a voice channel first, then try again.")
             return
-        except (discord.ClientException, asyncio.TimeoutError) as e:
-            log.exception("Couldn't join voice")
+        except player.JoinError as e:
             activity.failed(interaction, action, f"couldn't join voice: {e}")
-            await interaction.response.send_message(f"Couldn't join your voice channel: {e}", ephemeral=True)
+            await say(interaction, str(e))
             return
         if self.start_listening(vc):
             activity.record(interaction, f"{action}: joined #{vc.channel} and started listening")
-            await interaction.response.send_message(
-                f"🎙️ I've joined **{vc.channel}** and started listening. From now on, **🎬 Clip that** saves "
-                f"the last {CLIP_SECONDS} seconds.", ephemeral=True)
+            await say(interaction, f"🎙️ I've joined **{vc.channel}** and started listening. From now on, "
+                                   f"**🎬 Clip that** saves the last {CLIP_SECONDS} seconds.")
         else:
             activity.record(interaction, f"{action}: already listening in #{vc.channel}")
-            await interaction.response.send_message(f"I'm already in **{vc.channel}** and listening.", ephemeral=True)
+            await say(interaction, f"I'm already in **{vc.channel}** and listening.")
 
     async def clip_pressed(self, interaction: discord.Interaction) -> None:
         await self.clip(interaction, CLIP_SECONDS, via="button")
@@ -423,7 +427,25 @@ def trim_sound(current: Path, original: Path, cut_start: float, cut_end: float, 
 async def refuse(interaction: discord.Interaction, action: str, message: str) -> None:
     """Tell only this person why Polly won't do it, and note it in the activity log."""
     activity.refused(interaction, action, message)
-    await interaction.response.send_message(message, ephemeral=True)
+    await say(interaction, message)
+
+
+async def say(interaction: discord.Interaction, message: str) -> None:
+    """Answer only this person, whether or not Polly has already acknowledged the interaction."""
+    if interaction.response.is_done():
+        await interaction.followup.send(message, ephemeral=True)
+    else:
+        await interaction.response.send_message(message, ephemeral=True)
+
+
+async def acknowledge(interaction: discord.Interaction) -> None:
+    """Tell Discord Polly is on it. A button shows nothing; a slash command shows "thinking…" only to its sender."""
+    if interaction.response.is_done():
+        return
+    if interaction.type == discord.InteractionType.component:
+        await interaction.response.defer()
+    else:
+        await interaction.response.defer(ephemeral=True, thinking=True)
 
 
 def add_commands(bot: Polly) -> None:
@@ -459,9 +481,8 @@ def add_commands(bot: Polly) -> None:
         sound = await find_or_say(interaction, name, "play")
         if sound is None:
             return
-        await bot.play_sound(interaction, sound, via="/play")
-        if not interaction.response.is_done():
-            await interaction.response.send_message(f"▶️ {sound.name}", ephemeral=True)
+        if await bot.play_sound(interaction, sound, via="/play"):
+            await interaction.followup.send(f"▶️ {sound.name}", ephemeral=True)
 
     @tree.command(name="panel", description="Post the soundboard in this channel (replaces an older one here)")
     @app_commands.guild_only()

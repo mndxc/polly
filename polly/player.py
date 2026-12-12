@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import wave
 from pathlib import Path
@@ -44,6 +45,10 @@ class PlayError(Exception):
     """Why a sound can't be played right now. Shown to the person who asked."""
 
 
+class JoinError(Exception):
+    """Polly couldn't get into the voice channel. Shown to the person who asked."""
+
+
 async def connect(member: discord.Member) -> discord.VoiceClient:
     """Be in the voice channel the member is in, joining or moving there if needed.
 
@@ -56,13 +61,44 @@ async def connect(member: discord.Member) -> discord.VoiceClient:
     channel = voice.channel
     vc = member.guild.voice_client
     if vc is None or not vc.is_connected():
-        if vc is not None:  # half-closed after a network problem
-            await vc.disconnect(force=True)
-        vc = await channel.connect(cls=voice_recv.VoiceRecvClient, self_deaf=False)
+        vc = await _join(channel)
     elif vc.channel != channel:
         await vc.move_to(channel)
     assert isinstance(vc, discord.VoiceClient)
     return vc
+
+
+JOIN_SECONDS = 20  # discord.py on its own retries 5 times for 30 s each, which looks like Polly froze
+
+
+async def _join(channel) -> discord.VoiceClient:
+    """Join a voice channel, clearing a stuck voice session if Discord doesn't answer.
+
+    If Polly stopped while in voice (a crash, or Ctrl+C), Discord can still think
+    it's in the channel and never answer a new join. Telling Discord "not in any
+    channel" first clears that (found in the recording test, see status.md).
+    """
+    guild = channel.guild
+    for attempt in (1, 2):
+        if guild.voice_client is not None:  # half-closed from an earlier try or a network problem
+            await guild.voice_client.disconnect(force=True)
+        if attempt == 2 or guild.me.voice is not None:  # Discord thinks we're in voice but we aren't
+            log.info("Clearing a stuck voice session in %s", guild.name)
+            await guild.change_voice_state(channel=None)
+            await asyncio.sleep(2)
+        try:
+            vc = await asyncio.wait_for(
+                channel.connect(cls=voice_recv.VoiceRecvClient, self_deaf=False, timeout=JOIN_SECONDS),
+                JOIN_SECONDS + 5,
+            )
+            assert isinstance(vc, discord.VoiceClient)
+            return vc
+        except (asyncio.TimeoutError, discord.ClientException) as e:
+            log.warning("Couldn't join %s (attempt %d): %r", channel, attempt, e)
+    if guild.voice_client is not None:
+        await guild.voice_client.disconnect(force=True)
+    raise JoinError("Discord didn't let Polly join your voice channel. Wait a minute and try again. "
+                    "If Polly shows in the channel, right-click it → Disconnect first.")
 
 
 async def play(member: discord.Member, path: Path) -> discord.VoiceClient:
