@@ -7,8 +7,12 @@ Newest first. Update this at the end of each work session so the other developer
 - Decisions 0012 (stay a Discord bot, use Discord's own soundboard alongside Polly's), 0013 (owner builds alone, collaborator advises) and 0014 (just "clip that", no "Polly" needed).
 - **`docs/how-polly-works.md`**: a plain explanation for the friends, with a diagram (`docs/how-polly-works.svg`) of how audio becomes a clip and a soundboard button. The diagram is also at the top of the README. `CLAUDE.md` now says to keep both up to date whenever Polly's behaviour changes. (A Claude artifact version was made first, then deleted in favour of this.)
 
+- **Docker test clip bot retired.** Docker wasn't running any more; `polly-sandbox/` (the borrowed clip bot and the early Python recording test, 551 MB) and Docker's stored data (2.8 GB) were deleted. Its lessons were already written down here and built into Polly. The Docker app itself is still installed; uninstall it if nothing else needs it.
+- Found while shipping: `tools/live.py update` stopped the real Polly, then `launchctl bootstrap` failed ("error 5"), leaving it off. `tools/live.py start` brought it back. Probably restarting before macOS finished unloading the old one (a guess).
+
 **Next**
-- Unchanged from the entry below: the two-person "clip that" test, watching for false clips, then retiring the Docker test clip bot.
+- Fix the restart step of `tools/live.py update` so an update can't leave the real Polly off.
+- The two-person "clip that" test and watching for false clips, then milestone 3 is done.
 
 ## 2026-12-11: "Polly, clip that" works; clean stops (owner)
 **Done**

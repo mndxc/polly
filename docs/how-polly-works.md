@@ -51,7 +51,6 @@ The real Polly runs all the time on the owner's Mac: it starts when the Mac does
 
 - A two-person test of "clip that", including both saying it at once and saying it mid-sentence.
 - Watch for false clips. If they happen, require "Polly" before "clip that" again.
-- Then this part is done, and the old test clip bot can be retired.
 - After that: running Polly on a small cloud server that updates itself. Later still, a web page with big sound tiles and search.
 
 For step-by-step instructions, see [How to use Polly](how-to-use-polly.md).
