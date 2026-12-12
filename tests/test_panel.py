@@ -27,4 +27,29 @@ async def test_built_panel_fits_discord_limits():
     _, view = panel.build(long_name, 0, 1)
     assert len(view.children[0].item.label) <= 80
     text, _ = panel.build([], 0, 1)
-    assert "/upload" in text
+    assert "Add a sound" in text
+
+
+def test_pages_are_sorted_a_to_z():
+    names = ["zebra", "Apple", "mango"]
+    board = [Sound(i, 1, n, 1.0, 10, 0) for i, n in enumerate(names)]
+    assert [s.name for s in panel.pages(board)[0]] == ["Apple", "mango", "zebra"]
+
+
+async def test_page_titles_show_letters():
+    board = [Sound(i, 1, n, 1.0, 10, 0) for i, n in enumerate(["air horn", "bruh", "cow"])]
+    text, _ = panel.build(board, 0, 2)
+    assert "A–C" in text and "page 1 of 2" in text
+
+
+async def test_start_buttons_keep_fixed_ids():
+    view = panel.StartView()
+    ids = {b.custom_id for b in view.children}
+    assert ids == {panel.ADD_ID, panel.STOP_ID, panel.HELP_ID}
+    assert view.is_persistent()
+
+
+async def test_add_sound_form_has_a_file_box():
+    form = panel.AddSoundForm()
+    assert isinstance(form.file.component, __import__("discord").ui.FileUpload)
+    assert len(panel.HELP_TEXT) <= 2000 and len(panel.START_TEXT) <= 2000

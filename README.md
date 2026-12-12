@@ -17,16 +17,27 @@ Use your own **test bot** in your own test server, never the real Polly.
 
 Slash commands can take a minute to show up in Discord the first time.
 
-## Commands
+## Using Polly
+**New to Polly? Read [How to use Polly](docs/how-to-use-polly.md).** It's written for people who don't code.
+
+Type `/panel` once in a channel to post the soundboard, then pin the first message. That message has three steps and the buttons for everything else, so day-to-day use needs no typing:
+- **Sound buttons** play the sound in your voice channel. They're in A to Z order, 25 per message.
+- **➕ Add a sound** opens a form: pick a file, type a name, submit.
+- **⏹️ Stop** cuts off the sound that's playing.
+- **❓ How to use** shows the short guide, only to the person who pressed it.
+
 | Command | What it does |
 |---|---|
-| `/upload file [name]` | Add a sound (mp3, wav, ogg, flac, m4a…, up to 60 s). Polly evens out its volume |
-| `/panel` | Post a button panel in this channel. Press a button and Polly plays it in your voice channel. Panels update by themselves |
+| `/help` | The short guide, only shown to you |
+| `/panel` | Post the soundboard in this channel. It replaces an older one in the same channel, and updates by itself |
+| `/upload file [name]` | Add a sound (mp3, wav, ogg, flac, m4a…, up to 60 s), same as the **➕ Add a sound** button. Polly evens out its volume |
 | `/play name` | Play a sound by name |
 | `/sounds` | List the sounds |
 | `/rename name new_name` | Rename a sound |
 | `/delete name` | Delete a sound (whoever added it, or someone who can manage the server) |
 | `/stop`, `/leave` | Stop the sound, or make Polly leave voice. It also leaves when everyone else has gone |
+
+**Docker isn't needed for Polly.** It was only used for the borrowed test clip bot in `polly-sandbox/`.
 
 Sounds and the sound list are kept in the `data/` folder, which is never committed.
 

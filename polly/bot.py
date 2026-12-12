@@ -40,6 +40,7 @@ class Polly(discord.Client):
 
     async def setup_hook(self) -> None:
         self.add_dynamic_items(panel.PlayButton)
+        self.add_view(panel.StartView())
         if self.sync_commands:
             # Global commands: they don't clash with a test bot's per-server commands
             # (the Gameyplum clip bot shares the owner's test token for now).
@@ -112,12 +113,30 @@ class Polly(discord.Client):
                 await self._update_channel(channel, existing, sound_pages)
 
     async def post_panel(self, channel: discord.abc.Messageable, guild: discord.Guild) -> None:
-        sound_pages = panel.pages(self.library.sounds(guild.id))
-        await self._update_channel(channel, [], sound_pages, guild_id=guild.id)
+        """Post a fresh soundboard at the bottom of this channel, replacing any older one there."""
+        lock = self._panel_locks.setdefault(guild.id, asyncio.Lock())
+        async with lock:
+            for old in self.library.panels(guild.id):
+                if old.channel_id == channel.id:  # type: ignore[attr-defined]
+                    self.library.remove_panel(old.message_id)
+                    try:
+                        await channel.get_partial_message(old.message_id).delete()  # type: ignore[attr-defined]
+                    except discord.HTTPException:
+                        pass
+            start = await channel.send(panel.START_TEXT, view=panel.StartView())
+            self.library.add_panel(guild.id, channel.id, start.id, panel.CONTROLS_PAGE)  # type: ignore[attr-defined]
+            sound_pages = panel.pages(self.library.sounds(guild.id))
+            await self._update_channel(channel, [], sound_pages, guild_id=guild.id)
 
     async def _update_channel(self, channel, existing, sound_pages, guild_id: int | None = None) -> None:
         guild_id = guild_id or channel.guild.id
-        existing = sorted(existing, key=lambda p: p.page)
+        for start in [p for p in existing if p.page == panel.CONTROLS_PAGE]:
+            try:  # keep the start message's wording up to date
+                await channel.get_partial_message(start.message_id).edit(content=panel.START_TEXT,
+                                                                         view=panel.StartView())
+            except discord.NotFound:
+                self.library.remove_panel(start.message_id)
+        existing = sorted((p for p in existing if p.page >= 0), key=lambda p: p.page)
         for page, page_sounds in enumerate(sound_pages):
             text, view = panel.build(page_sounds, page, len(sound_pages))
             if page < len(existing):
@@ -134,6 +153,68 @@ class Polly(discord.Client):
                 await channel.get_partial_message(extra.message_id).delete()
             except discord.NotFound:
                 pass
+
+    # --- the start message's buttons ---
+
+    async def add_button_pressed(self, interaction: discord.Interaction) -> None:
+        activity.record(interaction, "opened the Add a sound form")
+        await interaction.response.send_modal(panel.AddSoundForm())
+
+    async def stop_button_pressed(self, interaction: discord.Interaction) -> None:
+        stopped = await player.stop(interaction.guild)  # type: ignore[arg-type]
+        activity.record(interaction, "stop (button)" + ("" if stopped else " (nothing was playing)"))
+        if stopped:
+            await interaction.response.defer()  # the silence says it worked
+        else:
+            await interaction.response.send_message("Nothing is playing right now.", ephemeral=True)
+
+    async def help_pressed(self, interaction: discord.Interaction) -> None:
+        activity.record(interaction, "read the help")
+        await interaction.response.send_message(panel.HELP_TEXT, ephemeral=True)
+
+    # --- adding sounds (from /upload or the Add a sound form) ---
+
+    async def add_sound(self, interaction: discord.Interaction, file: discord.Attachment, name: str | None) -> None:
+        assert interaction.guild is not None
+        lib = self.library
+        action = f"upload “{file.filename}” ({file.size / 1_000_000:.1f} MB)"
+        if file.size > MAX_UPLOAD_BYTES:
+            await refuse(interaction, action, "That file is too big. It can be 25 MB at most.")
+            return
+        try:
+            sound = lib.reserve(interaction.guild.id, name or Path(file.filename).stem.replace("_", " "),
+                                interaction.user.id)
+        except InvalidName as e:
+            await refuse(interaction, action, f"{e} Try again with a different name.")
+            return
+        try:
+            await interaction.response.defer(thinking=True)
+        except discord.HTTPException:
+            lib.delete(interaction.guild.id, sound.id)  # don't leave a half-made sound blocking its name
+            raise
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                source = Path(tmp) / f"upload{Path(file.filename).suffix}"
+                await file.save(source)
+                prepared = await asyncio.to_thread(
+                    audio.prepare, source, lib.sound_path(interaction.guild.id, sound.id)
+                )
+        except audio.AudioError as e:
+            lib.delete(interaction.guild.id, sound.id)
+            activity.refused(interaction, action, str(e))
+            await interaction.followup.send(f"Couldn't add “{file.filename}”: {e}")
+            return
+        except Exception:
+            lib.delete(interaction.guild.id, sound.id)
+            log.exception("Upload failed")
+            activity.failed(interaction, action, "see the error above")
+            await interaction.followup.send(f"Something went wrong adding “{file.filename}”.")
+            return
+        lib.finish(sound.id, prepared.duration)
+        activity.record(interaction, f"{action} → added “{sound.name}” ({prepared.duration:.1f} s)")
+        await interaction.followup.send(f"🔊 {interaction.user.mention} added **{sound.name}** "
+                                        f"({prepared.duration:.1f} s). Its button is on the soundboard.")
+        await self.refresh_panels(interaction.guild)
 
 
 async def refuse(interaction: discord.Interaction, action: str, message: str) -> None:
@@ -162,44 +243,11 @@ def add_commands(bot: Polly) -> None:
     @app_commands.describe(file="A sound file (mp3, wav, ogg, flac, m4a…), up to 60 seconds",
                            name="The button label (default: the file name)")
     async def upload(interaction: discord.Interaction, file: discord.Attachment, name: str | None = None):
-        assert interaction.guild is not None
-        action = f"upload “{file.filename}” ({file.size / 1_000_000:.1f} MB)"
-        if file.size > MAX_UPLOAD_BYTES:
-            await refuse(interaction, action, "That file is too big (25 MB at most).")
-            return
-        try:
-            sound = lib.reserve(interaction.guild.id, name or Path(file.filename).stem.replace("_", " "),
-                                interaction.user.id)
-        except InvalidName as e:
-            await refuse(interaction, action, str(e))
-            return
-        try:
-            await interaction.response.defer(thinking=True)
-        except discord.HTTPException:
-            lib.delete(interaction.guild.id, sound.id)  # don't leave a half-made sound blocking its name
-            raise
-        try:
-            with tempfile.TemporaryDirectory() as tmp:
-                source = Path(tmp) / f"upload{Path(file.filename).suffix}"
-                await file.save(source)
-                prepared = await asyncio.to_thread(
-                    audio.prepare, source, lib.sound_path(interaction.guild.id, sound.id)
-                )
-        except audio.AudioError as e:
-            lib.delete(interaction.guild.id, sound.id)
-            activity.refused(interaction, action, str(e))
-            await interaction.followup.send(f"Couldn't add “{file.filename}”: {e}")
-            return
-        except Exception:
-            lib.delete(interaction.guild.id, sound.id)
-            log.exception("Upload failed")
-            activity.failed(interaction, action, "see the error above")
-            await interaction.followup.send(f"Something went wrong adding “{file.filename}”.")
-            return
-        lib.finish(sound.id, prepared.duration)
-        activity.record(interaction, f"{action} → added “{sound.name}” ({prepared.duration:.1f} s)")
-        await interaction.followup.send(f"🔊 Added **{sound.name}** ({prepared.duration:.1f} s).")
-        await bot.refresh_panels(interaction.guild)
+        await bot.add_sound(interaction, file, name)
+
+    @tree.command(name="help", description="How to use Polly, in a few simple steps")
+    async def help_command(interaction: discord.Interaction):
+        await bot.help_pressed(interaction)
 
     @tree.command(description="Play a sound in your voice channel")
     @app_commands.guild_only()
@@ -212,12 +260,12 @@ def add_commands(bot: Polly) -> None:
         if not interaction.response.is_done():
             await interaction.response.send_message(f"▶️ {sound.name}", ephemeral=True)
 
-    @tree.command(name="panel", description="Post a soundboard button panel in this channel")
+    @tree.command(name="panel", description="Post the soundboard in this channel (replaces an older one here)")
     @app_commands.guild_only()
     async def post_panel(interaction: discord.Interaction):
         assert interaction.guild is not None and interaction.channel is not None
         activity.record(interaction, f"/panel in #{interaction.channel}")
-        await interaction.response.send_message("Posting the soundboard…", ephemeral=True)
+        await interaction.response.send_message("Posting the soundboard. Tip: pin the first message so it's easy to find.", ephemeral=True)
         await bot.post_panel(interaction.channel, interaction.guild)  # type: ignore[arg-type]
 
     @tree.command(description="List the sounds")
@@ -226,7 +274,7 @@ def add_commands(bot: Polly) -> None:
         items = lib.sounds(interaction.guild_id or 0)
         activity.record(interaction, f"/sounds ({len(items)} listed)")
         if not items:
-            await interaction.response.send_message("No sounds yet. Add one with `/upload`.", ephemeral=True)
+            await interaction.response.send_message("No sounds yet. Add one with `/upload` or the soundboard's **➕ Add a sound** button.", ephemeral=True)
             return
         lines = [f"• {s.name} ({s.duration:.1f} s, played {s.plays}×)" for s in items]
         text = f"**{len(items)} sounds**\n" + "\n".join(lines)
