@@ -306,6 +306,21 @@ def main() -> None:
     intents = discord.Intents.default()
     client = discord.Client(intents=intents)
 
+    @client.event
+    async def on_voice_state_update(member, before, after):
+        # Discord's answer part 1: where it thinks the bot (or you) is in voice
+        if before.channel != after.channel:
+            who = "The bot" if member.id == client.user.id else member.display_name
+            where = f"is now in “{after.channel.name}”" if after.channel else "left voice"
+            print(f"   Discord says: {who} {where}")
+
+    async def on_socket_event_type(event_type: str) -> None:
+        # Discord's answer part 2: which voice server to connect to
+        if event_type == "VOICE_SERVER_UPDATE":
+            print("   Discord says: here's the voice server to connect to")
+
+    client.event(on_socket_event_type)
+
     async def go() -> None:
         async with client:
             task = asyncio.create_task(run(client, args.seconds, counts))
