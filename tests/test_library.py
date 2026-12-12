@@ -113,3 +113,11 @@ def test_tidy_channels_and_start_message(lib):
     assert lib.is_tidy(100)
     lib.set_tidy(1, 100, False)
     assert not lib.is_tidy(100)
+
+
+def test_auto_join_is_on_unless_turned_off(lib):
+    assert lib.auto_join(1)
+    lib.set_auto_join(1, False)
+    assert not lib.auto_join(1) and lib.auto_join(2)
+    lib.set_auto_join(1, True)
+    assert lib.auto_join(1)

@@ -61,7 +61,7 @@ async def connect(member: discord.Member) -> discord.VoiceClient:
     channel = voice.channel
     vc = member.guild.voice_client
     if vc is None or not vc.is_connected():
-        vc = await _join(channel)
+        vc = await join_channel(channel)
     elif vc.channel != channel:
         await vc.move_to(channel)
     assert isinstance(vc, discord.VoiceClient)
@@ -71,7 +71,7 @@ async def connect(member: discord.Member) -> discord.VoiceClient:
 JOIN_SECONDS = 20  # discord.py on its own retries 5 times for 30 s each, which looks like Polly froze
 
 
-async def _join(channel) -> discord.VoiceClient:
+async def join_channel(channel) -> discord.VoiceClient:
     """Join a voice channel, clearing a stuck voice session if Discord doesn't answer.
 
     If Polly stopped while in voice (a crash, or Ctrl+C), Discord can still think
@@ -132,6 +132,18 @@ async def leave(guild: discord.Guild) -> bool:
         await vc.disconnect(force=False)
         return True
     return False
+
+
+def busiest_channel(guild: discord.Guild):
+    """The voice channel with the most people in it (not bots, not the AFK channel), or None."""
+    best, most = None, 0
+    for channel in guild.voice_channels:
+        if channel == guild.afk_channel or not channel.permissions_for(guild.me).connect:
+            continue
+        people = sum(not m.bot for m in channel.members)
+        if people > most:
+            best, most = channel, people
+    return best
 
 
 def only_bots_left(channel: discord.abc.Connectable | None) -> bool:

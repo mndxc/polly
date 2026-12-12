@@ -44,6 +44,7 @@ class Polly(discord.Client):
         self._last_clip: dict[int, tuple[float, str]] = {}  # server -> (when, clip name)
         self._tasks: set[asyncio.Task] = set()
         self._panels_refreshed = False
+        self._join_locks: dict[int, asyncio.Lock] = {}
         self._tidy_warned: set[int] = set()  # servers already told (in the log) that Polly can't delete messages
         self.tree.on_error = self.on_command_error  # type: ignore[method-assign]
         add_commands(self)
@@ -78,6 +79,8 @@ class Polly(discord.Client):
                 except discord.HTTPException as e:
                     log.warning("Couldn't update the soundboard in %s: %s", guild.name, e)
                 self._background(self.tidy_all(guild))
+        for guild in self.guilds:  # people may already be in voice when Polly starts
+            self._background(self.follow_people(guild))
 
     # --- keeping the soundboard channel tidy ---
 
@@ -147,11 +150,32 @@ class Polly(discord.Client):
             if buffer is not None:
                 buffer.stop()  # Polly left: forget what it heard
             return
-        vc = member.guild.voice_client
-        if vc is not None and player.only_bots_left(vc.channel):
-            log.info("Everyone left %s; leaving too", vc.channel)
-            activity.polly(member.guild, f"left #{vc.channel} because everyone else left")
-            await vc.disconnect(force=False)
+        if before.channel == after.channel:
+            return  # muting, deafening, streaming…: nothing to do
+        await self.follow_people(member.guild)
+
+    async def follow_people(self, guild: discord.Guild) -> None:
+        """Leave a channel everyone has left; with auto-join on, join (or move to) where people are."""
+        lock = self._join_locks.setdefault(guild.id, asyncio.Lock())
+        async with lock:  # several people joining at once must not start several joins
+            vc = guild.voice_client
+            if vc is not None and player.only_bots_left(vc.channel):
+                log.info("Everyone left %s; leaving too", vc.channel)
+                activity.polly(guild, f"left #{vc.channel} because everyone else left")
+                await vc.disconnect(force=False)
+                vc = None
+            if not self.library.auto_join(guild.id) or (vc is not None and vc.is_connected()):
+                return
+            channel = player.busiest_channel(guild)
+            if channel is None:
+                return
+            try:
+                vc = await player.join_channel(channel)
+            except player.JoinError as e:
+                log.warning("Auto-join of %s failed: %s", channel, e)
+                return
+            activity.polly(guild, f"joined #{channel} by itself because people are there")
+            self.start_listening(vc)
 
     # --- playing ---
 
@@ -660,6 +684,21 @@ def add_commands(bot: Polly) -> None:
             "🔇 Done: your voice is left out of clips from now on, and what Polly heard from you is forgotten."
             if leave_out else "🔊 Done: your voice can be in clips again.", ephemeral=True)
 
+    @tree.command(description="Should Polly join voice by itself when people are there?")
+    @app_commands.guild_only()
+    @app_commands.choices(setting=[app_commands.Choice(name="On: join whenever people are in voice", value="on"),
+                                   app_commands.Choice(name="Off: only join when someone plays a sound or clips",
+                                                       value="off")])
+    async def autojoin(interaction: discord.Interaction, setting: app_commands.Choice[str]):
+        guild_id = interaction.guild_id or 0
+        lib.set_auto_join(guild_id, setting.value == "on")
+        activity.record(interaction, f"/autojoin {setting.value}")
+        await interaction.response.send_message(
+            "✅ Polly will join voice by itself whenever people are there." if setting.value == "on" else
+            "✅ Polly will only join when someone plays a sound or presses 🎬 Clip that.", ephemeral=True)
+        if setting.value == "on":
+            await bot.follow_people(interaction.guild)  # type: ignore[arg-type]
+
     @tree.command(description="Stop the sound that's playing")
     @app_commands.guild_only()
     async def stop(interaction: discord.Interaction):
@@ -672,4 +711,7 @@ def add_commands(bot: Polly) -> None:
     async def leave(interaction: discord.Interaction):
         left = await player.leave(interaction.guild)  # type: ignore[arg-type]
         activity.record(interaction, "/leave" + ("" if left else " (wasn't in voice)"))
-        await interaction.response.send_message("👋 Left." if left else "I'm not in a voice channel.", ephemeral=True)
+        back = (" I'll come back by myself the next time someone joins voice (`/autojoin` turns that off)."
+                if lib.auto_join(interaction.guild_id or 0) else "")
+        await interaction.response.send_message(("👋 Left." + back) if left else "I'm not in a voice channel.",
+                                                ephemeral=True)

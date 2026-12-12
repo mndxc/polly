@@ -1,6 +1,7 @@
 """Start Polly: python -m polly"""
 
 import logging
+from logging.handlers import RotatingFileHandler
 import os
 import sys
 from pathlib import Path
@@ -22,7 +23,14 @@ def main() -> None:
         sys.exit("DISCORD_BOT_TOKEN is missing. Copy .env.example to .env and put your test bot's token in it.")
     data_dir = Path(os.getenv("POLLY_DATA_DIR") or ROOT / "data")
     sync = os.getenv("POLLY_SYNC_COMMANDS", "on").lower() not in ("off", "0", "false", "no")
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    log_format = "%(asctime)s %(levelname)s %(name)s: %(message)s"
+    if os.getenv("POLLY_LOG_FILE"):  # the always-on Polly: a log file that can't grow forever (5 × 5 MB)
+        data_dir.mkdir(parents=True, exist_ok=True)
+        handler = RotatingFileHandler(data_dir / os.environ["POLLY_LOG_FILE"], maxBytes=5_000_000, backupCount=4,
+                                      encoding="utf-8")
+        logging.basicConfig(level=logging.INFO, format=log_format, handlers=[handler])
+    else:
+        logging.basicConfig(level=logging.INFO, format=log_format)
     # The voice add-on mentions every timing report Discord sends (once a second): harmless, hide it
     logging.getLogger("discord.ext.voice_recv.reader").setLevel(logging.WARNING)
     activity.log_to_file(data_dir)

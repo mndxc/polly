@@ -75,7 +75,7 @@ def build(page_sounds: list[Sound], page: int, page_count: int) -> tuple[str, di
 
 START_TEXT = """\
 ## 🔊 Polly soundboard
-🟢 **Polly is always on.** Its buttons work any time: just be in a voice channel.
+🟢 **Polly is always on.** It joins your voice channel by itself when you do, and its buttons work any time.
 
 **1.** Join a voice channel.
 **2.** Press a sound's button below. Polly comes into your channel and plays it.
@@ -101,10 +101,10 @@ HELP_TEXT = """\
 3. Pressing another button cuts off the first sound. **⏹️ Stop** cuts it off without playing anything.
 
 **Clip that**
-1. While Polly is in your voice channel, press **🎬 Clip that** (or type `/clip`).
+1. Press **🎬 Clip that** (or type `/clip`). Polly is already in your voice channel: it joins when you do.
 2. The last 30 seconds of the call become a new sound called *clip 1*, *clip 2*… Quiet bits at the start and end are cut off.
 3. Give it a better name with `/rename`. Too long? `/trim` cuts seconds off the start or end. Trimming always starts from the whole clip, so you can try again.
-Polly not in voice yet? `/join` brings it in. It only remembers the last 60 seconds, and nothing is saved unless someone clips. `/privacy` leaves you out of clips.
+It only remembers the last 60 seconds, and nothing is saved unless someone clips. `/privacy` leaves you out of clips.
 
 **Add a sound**
 1. Press **➕ Add a sound**.
@@ -113,7 +113,7 @@ Polly not in voice yet? `/join` brings it in. It only remembers the last 60 seco
 4. Press **Submit**. Wait a few seconds: the new button appears on the soundboard.
 
 **Good to know**
-• Polly is always on. It comes into your voice channel when you play a sound or press 🎬 Clip that.
+• Polly is always on and joins your voice channel by itself (`/autojoin` turns that off).
 • Polly leaves the voice channel by itself when everyone else has left.
 • Only you can see this message. Press *Dismiss message* below it to close it.
 • Stuck? Ask in the chat. Nothing you press here can break Polly."""

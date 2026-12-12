@@ -70,6 +70,9 @@ class Library:
                 user_id INTEGER NOT NULL,
                 PRIMARY KEY (guild_id, user_id)
             );
+            CREATE TABLE IF NOT EXISTS auto_join_off (
+                guild_id INTEGER PRIMARY KEY
+            );
             CREATE TABLE IF NOT EXISTS tidy_channels (
                 channel_id INTEGER PRIMARY KEY,
                 guild_id INTEGER NOT NULL
@@ -190,6 +193,18 @@ class Library:
 
     def is_panel_message(self, message_id: int) -> bool:
         return self.db.execute("SELECT 1 FROM panels WHERE message_id = ?", (message_id,)).fetchone() is not None
+
+    # --- auto-join (on unless a server turns it off with /autojoin) ---
+
+    def auto_join(self, guild_id: int) -> bool:
+        return self.db.execute("SELECT 1 FROM auto_join_off WHERE guild_id = ?", (guild_id,)).fetchone() is None
+
+    def set_auto_join(self, guild_id: int, on: bool) -> None:
+        if on:
+            self.db.execute("DELETE FROM auto_join_off WHERE guild_id = ?", (guild_id,))
+        else:
+            self.db.execute("INSERT OR IGNORE INTO auto_join_off (guild_id) VALUES (?)", (guild_id,))
+        self.db.commit()
 
     # --- soundboard channels Polly keeps tidy (only the soundboard below its start message) ---
 
