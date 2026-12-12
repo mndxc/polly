@@ -46,7 +46,8 @@ class Counts:
         self.dave_ok = 0
         self.dave_failed = 0
         self.dave_failed_examples: list[str] = []
-        self.unencrypted = 0  # packets that came without DAVE encryption: used as plain audio
+        self.unencrypted = 0  # packets that came without DAVE encryption (replaced by silence)
+        self.padding_removed = 0  # packets with filler bytes at the end that the add-on forgot to remove
         self.unencrypted_examples: list[str] = []
         self.unencrypted_times: list[float] = []
         self.unknown_speaker = 0
@@ -69,6 +70,13 @@ def add_dave_decryption(vc: voice_recv.VoiceRecvClient, counts: Counts) -> None:
 
     def decrypt_rtp(packet):
         data = transport_decrypt(packet)
+        if getattr(packet, "padding", False) and data:
+            # RTP padding: filler bytes at the end, the last byte says how many. Discord does use it,
+            # and DAVE looks for its marker at the very end, so the filler has to go first.
+            n = data[-1]
+            if 0 < n <= len(data):
+                data = data[:-n]
+                counts.padding_removed += 1
         session = vc._connection.dave_session
         if session is None or not vc._connection.dave_protocol_version or data == OPUS_SILENCE:
             return data  # DAVE not in use for this call, or a silence frame (never DAVE-encrypted)
@@ -82,7 +90,7 @@ def add_dave_decryption(vc: voice_recv.VoiceRecvClient, counts: Counts) -> None:
             return out
         except Exception as e:
             if "UnencryptedWhenPassthroughDisabled" in str(e):
-                # Not DAVE-encrypted. Keep it as plain audio and note what it looked like.
+                # No DAVE marker. Don't feed it to the decoder (if it's garbage, that stops recording).
                 counts.unencrypted += 1
                 counts.unencrypted_times.append(time.monotonic() - start)
                 if len(counts.unencrypted_examples) < 4:
@@ -90,7 +98,7 @@ def add_dave_decryption(vc: voice_recv.VoiceRecvClient, counts: Counts) -> None:
                         f"{len(data)} bytes, starts {data[:3].hex(' ')}, ends {data[-6:].hex(' ')}, "
                         f"RTP padding flag={getattr(packet, 'padding', '?')}"
                     )
-                return data
+                return OPUS_SILENCE
             counts.dave_failed += 1
             if len(counts.dave_failed_examples) < 3:
                 counts.dave_failed_examples.append(repr(e))
@@ -176,7 +184,8 @@ class AddOnProblemCounter(logging.Handler):
     def emit(self, record: logging.LogRecord) -> None:
         if record.levelno >= logging.ERROR:
             self.counts.opus_errors += 1
-            print(f"ERROR: {record.getMessage()}")
+            if record.name.endswith(".opus"):  # the others already print through the normal log
+                print(f"ERROR: {record.getMessage()}")
         elif "lost being flushed" in record.msg:
             self.counts.reorder_lost += int(record.args[0])  # type: ignore[index]
 
@@ -233,12 +242,14 @@ def report(recorder: Recorder, counts: Counts, files: list[Path], folder: Path) 
         for t in times:
             buckets[int(t // 10) * 10] += 1
         when = ", ".join(f"{b}–{b + 10} s: {n}" for b, n in sorted(buckets.items()))
-        print(f"• Came WITHOUT DAVE encryption (kept as plain audio): {counts.unencrypted}")
+        print(f"• Came WITHOUT DAVE encryption (replaced by silence): {counts.unencrypted}")
         print(f"    when: {when}")
         for example in counts.unencrypted_examples:
             print(f"    e.g. {example}")
     if counts.unknown_speaker:
         print(f"• {counts.unknown_speaker} packets arrived before Discord said who was talking (normal if a few)")
+    if counts.padding_removed:
+        print(f"• Filler bytes removed from {counts.padding_removed} packets (the add-on's bug, fixed here)")
     received = sum(counts.packets.values())
     if received:
         print(f"• Lost while reordering late packets: {counts.reorder_lost} "
@@ -246,8 +257,10 @@ def report(recorder: Recorder, counts: Counts, files: list[Path], folder: Path) 
     if counts.misplaced:
         print(f"• Packets with impossible timing, skipped: {counts.misplaced}")
     print(f"• Audio decoding errors: {counts.opus_errors}")
-    failed = counts.dave_failed + counts.opus_errors
-    if counts.packets and failed <= max(5, total // 100):
+    failed = counts.dave_failed + counts.unencrypted
+    if counts.opus_errors:
+        print("\n❌ The audio decoder hit an error, which can stop the recording. Send this whole report to Claude.")
+    elif counts.packets and failed <= max(5, total // 100):
         print("\n✅ Looks good on paper. Now LISTEN to the files: is it clean, or choppy/robotic/silent?")
     elif counts.packets:
         print("\n⚠️ Too many errors. Send this whole report to Claude.")
@@ -267,8 +280,10 @@ def main() -> None:
         sys.exit("DISCORD_BOT_TOKEN is missing from .env.")
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
     counts = Counts()
+    problems = AddOnProblemCounter(counts)
+    logging.getLogger("discord.ext.voice_recv").addHandler(problems)  # e.g. the decoder thread crashing
     opus_log = logging.getLogger("discord.ext.voice_recv.opus")
-    opus_log.addHandler(AddOnProblemCounter(counts))
+    opus_log.addHandler(problems)
     opus_log.propagate = False  # its warnings go in the report instead of flooding the screen
     load_opus()
 
