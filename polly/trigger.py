@@ -36,8 +36,8 @@ log = logging.getLogger(__name__)
 
 WHISPER_RATE = 16000
 PAUSE_SECONDS = 0.5  # this much quiet after speaking means they finished a sentence
-LONGEST_WINDOW = 8.0  # someone talking non-stop is checked every so often anyway…
-OVERLAP = 2.0  # …and each check repeats the end of the last, so a phrase cut in half is still heard
+LONGEST_WINDOW = 4.0  # someone talking non-stop is checked every so often anyway…
+OVERLAP = 1.5  # …and each check repeats the end of the last, so a phrase cut in half is still heard
 LEAD_IN = 0.3  # audio kept from just before the speech started
 SHORTEST_SPEECH = 0.25  # shorter than this can't be "clip that" (a cough, a click)
 TOO_LATE = 20.0  # speech that waited this long to be checked is skipped (Whisper fell behind)
