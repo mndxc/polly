@@ -1,4 +1,4 @@
-# Clip import format (DRAFT: needs the collaborator's review)
+# Clip import format (DRAFT, on hold: decision 0013)
 
 How an outside program, first of all the collaborator's Craig processor, hands clips to Polly. This is the contract between the two projects: change it only by agreement, and bump `format_version` when you do.
 

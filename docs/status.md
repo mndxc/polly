@@ -2,6 +2,14 @@
 
 Newest first. Update this at the end of each work session so the other developer (and their Claude) can pick up where things stand.
 
+## 2026-12-12: Planning decisions and a "How Polly works" page (owner)
+**Done**
+- Decisions 0012 (stay a Discord bot, use Discord's own soundboard alongside Polly's), 0013 (owner builds alone, collaborator advises) and 0014 (just "clip that", no "Polly" needed).
+- **`docs/how-polly-works.md`**: a plain explanation for the friends, with a diagram (`docs/how-polly-works.svg`) of how audio becomes a clip and a soundboard button. The diagram is also at the top of the README. `CLAUDE.md` now says to keep both up to date whenever Polly's behaviour changes. (A Claude artifact version was made first, then deleted in favour of this.)
+
+**Next**
+- Unchanged from the entry below: the two-person "clip that" test, watching for false clips, then retiring the Docker test clip bot.
+
 ## 2026-12-11: "Polly, clip that" works; clean stops (owner)
 **Done**
 - **Milestone 3 (d) voice trigger:** saying **"Polly, clip that"** (or just "clip that") in voice saves the last 30 s, ending 0.25 s after "that", and posts it in the voice channel's chat like the 🎬 button. `polly/trigger.py`.
@@ -24,7 +32,7 @@ Newest first. Update this at the end of each work session so the other developer
 
 **Next**
 - Two-person test of "clip that", including both saying it at once and someone saying it mid-sentence.
-- Watch for false clips (something that sounds like "clip that"). If it happens, require "Polly" before it.
+- Watch for false clips (something that sounds like "clip that"). If it happens, require "Polly" before it (decision 0014 made it optional).
 - Milestone 3 is then done: retire the Docker test clip bot (`polly-sandbox`).
 
 ## 2026-12-11: Clipping, auto-join, tidy soundboard, real Polly always on (owner)
