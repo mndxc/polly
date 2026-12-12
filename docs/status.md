@@ -9,12 +9,50 @@ Newest first. Update this at the end of each work session so the other developer
 **Notes**
 - **It feels slow:** the clip appears about 13–16 seconds after saying "clip that". Most of that is by design: the test bot keeps recording 10 seconds *after* the trigger before posting (`/clipconfig length` changes it). The rest is waiting for silence (~1 s), speech-to-text on the Mac's CPU in Docker (~1–3 s) and making and uploading the MP3 (~1–2 s).
 - Because nothing showed up for so long, the owner said "clip that" again, not knowing it had already been heard. No duplicate clip was made: the bot ignores the trigger for 15 seconds after a hit.
+- **Auto-trim silence added to the test bot** (in `polly-sandbox`, not this repo): new clips have the silent start and end cut off, keeping 0.25 s of padding and any pauses in the middle; a clip is never cut below 1 s. Detailed posts show "(trimmed)" and the real length. `CLIP_TRIM_SILENCE=off` in the test bot's `.env` turns it off. This is a first try at the open question on trimming in `open-questions.md`.
+- **Who-said-what captions added to the test bot:** each person's audio is already transcribed separately to listen for the trigger, so the bot now keeps those words for the last minute and shows them in detailed clip posts as `> **Name:** phrase` lines in time order, one per phrase, even when people talk at once. When a clip is made, any speech that hasn't been transcribed yet is sent to Whisper and the post waits up to 6 s for it. People who opted out never appear. Worth keeping for Polly: it would also make clips searchable by what was said.
+- **Whisper speed (base.en, CPU in Docker on an M1 Pro):** median 1.1 s to transcribe a 3 s window. With one shared Whisper worker, a bigger model may fall behind once several people talk at once.
 - **Want (not a requirement):** Polly could confirm right away when it hears the trigger, for example by posting "🎙️ Got it, saving…" straight away or playing a short sound in the call, and then post the clip when it's ready.
 
+**Two-person test (owner + Shaboots Micheals), checked from the logs and clips by Claude**
+- **Recording works with two people.** 0 Opus decode errors in ~19,000 packets across both speakers; no dropouts inside speech in any of the 10 MP3s; both voices are in the mixed clips. Both people's "clip that" triggered clips, including while both were talking. DAVE caused no problems.
+- Minor: when both talk loudly at once, a few samples clip (hit the maximum level) in the mix. Not audible so far.
+- **Problem: speech recognition fell behind.** Whisper sometimes got stuck repeating itself on Shaboots's short audio windows ("O O O O…", "shirt shirt shirt…", "Mhm. Mhm…"). Those windows took 6–17 s instead of ~1 s. The queue filled up (limit 8), 10 windows were dropped or timed out, and one clip took 29 s to appear. The owner's windows stayed at ~1 s. Likely cause: Whisper retrying at higher "temperature" when its output looks repetitive, which multiplies the time. Fix to try in the test bot: no retries and a cap on output length.
+- **Listened by ear (owner): sound quality good overall.** So the recording part of milestone 1 passes: live voice capture works with two people.
+
+- **Correction from the owner: the repetition was real speech.** "O O O O" was "yo yo yo yo yo", and "what up what up" was the owner. We're friends playing games and repeat things on purpose. Whisper's default settings treat repetition as its own mistake and retry, which caused the slowdown. **Rule for Polly: speech recognition must never treat repeated words as an error or filter them out of captions.**
+- **Fixed in the test bot:** Whisper now makes one attempt per audio window (no retries) and has a generous output cap (~20 word-pieces per second of audio) as a safety net. A spoken test of "yo yo yo… what's up what's up… clip that" now transcribes in ~1.1 s with the repeats kept.
+
+**Second two-person test (after the Whisper fix)**
+- **Fixed:** no dropped or timed-out speech. Whisper took ~1.1 s median, 2.5 s at most (was up to 17 s). The clip appeared 4.5 s after "clip that" (was up to 29 s). Repeats like "ah ah ah…" and "yeah yeah yeah…" kept in transcripts.
+- **Who-said-what captions worked:** 4 lines, both speakers, in time order.
+- **Problem found and fixed:** with `after:0`, the last ~0.5 s of speech before "clip that" was cut off, because the clip ended where Whisper thought "clip" started, and Whisper's timings run a little early. Clips now always run until 0.25 s after the trigger phrase finishes, so "clip that" itself is heard at the end. For Polly's own clipping, use the *end* of the trigger phrase, not its start, and allow for timing error.
+
+**Third two-person test: overlapping clips**
+- The owner's clip worked, but Shaboots's "clip that" 7 s later and the owner's second one 10 s later were both ignored: the 15 s cooldown was shared by the whole server. **Changed in the test bot: each person now has their own cooldown.** Repeats from one person are still ignored; two people saying it within 1.5 s make one clip. For Polly: cooldowns should be per person.
+- Whisper heard Shaboots's "clip that" as **"flip that"** twice. Quick workaround: `/clipconfig trigger add flip that`.
+
+**Whisper speed: Docker vs. running directly on the Mac (M1 Pro), measured by Claude on 5 s pieces of real clips**
+
+| Setup | base.en | small.en | medium.en | large-v3-turbo |
+|---|---|---|---|---|
+| In Docker, CPU (what the test bot uses) | ~1.1 s | ~5.1 s | – | – |
+| On the Mac, CPU (faster-whisper) | ~0.3 s | ~1.2 s | – | – |
+| On the Mac, graphics chip (mlx-whisper) | ~0.14 s | ~0.37 s | ~1.1 s | ~1.5 s |
+
+- Docker alone makes Whisper about 3–4× slower on this Mac. Using the graphics chip, a much bigger model costs the same as base.en in Docker does now.
+- Accuracy on these mixed clips was similar for all models; bigger ones mostly got punctuation and short words right. Not tested: whether they fix "clip" being heard as "flip".
+- The graphics-chip option only works on a Mac, not on the collaborator's Windows PC or a typical cheap cloud server. One option for the always-on Mac: keep the bot in Docker but run only the Whisper helper directly on the Mac. To decide at milestone 3/4.
+
+**Re-check (owner):** the end of the clip is no longer cut, and two people can make overlapping clips. Both pass.
+
+**Language chosen: Python** (decision 0009). Note: the recording test used JavaScript for the voice part, so recording in Python through DAVE is still unproven.
+
 **Next**
-- Listen to the MP3s and note whether the audio is clean, or choppy, silent or robotic.
-- Optional: try `/clipconfig length before:10 after:0` to see how fast it posts without the 10-second wait after the trigger.
-- Step 4: repeat the test with a second person in the call.
+- Milestone 1 last step: a tiny Python bot (discord.py + voice-recv add-on) joins Polly Lab and saves clean audio of two people. If it can't, use the fallback in decision 0009.
+- Tell the collaborator about decision 0009.
+
+**Done:** "Public Bot" turned off on the owner's **Polly Test** bot. Discord first required Installation → Install Link to be set to **None** (a private bot can't have a default install link). To add the bot to a server now, use OAuth2 → URL Generator.
 
 ## 2026-12-11: Milestone 0 mostly done, milestone 1 ready to test (owner)
 **Done**
@@ -34,4 +72,4 @@ Newest first. Update this at the end of each work session so the other developer
 - Add the collaborator to the repo. Until then he can read and clone the public repo but not push.
 - Collaborator: review `docs/clip-import-format.md` against his Craig processor.
 - Collaborator: create his own test bot and test server (see `CLAUDE.md` working rules).
-- Turn off "Public Bot" on test bots (Developer Portal → Bot) so only the owner can add them to servers.
+- Collaborator: turn off "Public Bot" on his test bot (Developer Portal → Installation → Install Link: None, save; then Bot → Public Bot off, save). Owner's is done.

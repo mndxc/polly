@@ -25,6 +25,15 @@ A Discord bot. Polly joins the friends' voice channel, keeps a rolling 60-second
 ## Working rules
 - **Never commit secrets.** Bot tokens, client secrets and passwords live in `.env`, which is git-ignored. If a token is ever committed, tell the user to reset it in the Discord Developer Portal immediately.
 - Work on a branch and open a pull request. Don't push straight to `main`: merging to `main` will deploy the live bot (once auto-deploy exists).
+
+## Pull request routine (do it in one go, no trial and error)
+- **Commit automatically, without asking,** each time a change is finished (a doc updated, a feature working), with a clear message. Commit on the working branch, never on `main`: if you're on `main`, make a branch first. Pushing and pull requests still wait until the end of the session or until the developer says to ship.
+- **One branch and one PR per piece of work** (usually one per session), not one per small edit. The `docs/status.md` entry goes in as the last commit on that same branch, not in its own PR.
+- `main` has a GitHub ruleset ("protect main") that requires 1 approving review. GitHub won't let you approve your own PR, so a plain `gh pr merge` on the owner's PR always fails.
+- **Owner's PRs:** when the owner says to ship or merge, do it all in one step without retrying:
+  `git push -u origin HEAD && gh pr create --fill && gh pr merge --merge --admin --delete-branch && git checkout main && git pull`
+  (`--admin` uses the owner's admin bypass, which the ruleset allows. Skip `gh pr create` if a PR already exists for the branch.)
+- **Collaborator's PRs:** never use `--admin`. Push, open the PR, and tell him the owner needs to approve it. After approval: `gh pr merge --merge --delete-branch`.
 - Each developer tests with **their own test bot in their own private test server**, never the real Polly in the real server.
 - Code must work on both macOS and Windows: no hard-coded `/` or `\` paths and no shell-specific scripts without a cross-platform alternative.
-- Programming language: **not decided yet** (see `docs/open-questions.md`). Don't scaffold code until milestone 1 settles it.
+- Programming language: **Python** with discord.py (decision 0009). Recording through DAVE in Python is still unproven: prove it in a test server before building on it.
