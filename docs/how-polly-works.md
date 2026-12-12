@@ -1,0 +1,57 @@
+# How Polly works
+
+Polly sits in your voice channel and remembers the last 60 seconds of everyone's audio. Say "clip that", or press the clip button, and the last 30 seconds become a sound on the soundboard. Pressing that sound's button plays it back into the call.
+
+![How Polly works: audio from the voice channel goes into Polly's 60-second memory. Whisper listens for "clip that", or someone presses the Clip that button; either way Polly makes a 30-second clip and saves it in the sound library, and a button appears in #soundboard. Pressing a button plays the sound back into the call.](how-polly-works.svg)
+
+Red marks the clipping path. Saying "clip that" and pressing the button lead to the same step. Sounds are only ever played with buttons, never by voice.
+
+## From "clip that" to a button, in about a second
+
+1. **Someone says "clip that".** No need to say "Polly" first. "Flip that" also counts, because Whisper (the speech recognition) sometimes mishears it.
+2. **Whisper hears it.** Each person's speech is checked separately, so talking over each other doesn't confuse it. A check takes 0.3–0.5 seconds.
+3. **Polly saves the last 30 seconds.** The clip is named *clip 1*, *clip 2*… and posted in the voice channel's chat with an MP3 to listen to.
+4. **Its button appears** on the soundboard. `/rename` names it, `/trim` shortens it.
+
+Measured in the test server: a clip was posted 1.2 seconds after a pause, or 2.6–3.2 seconds when said mid-sentence. If one person says it twice within 10 seconds, they get one clip, and two people saying it at once also get one.
+
+## It joins and leaves by itself
+
+When someone joins voice, Polly joins the busiest voice channel (never the AFK one) and posts a short notice saying it's listening. When only bots are left, it leaves. `/autojoin off` stops this, and `/join` or `/leave` do it by hand.
+
+## Audio is forgotten after 60 seconds
+
+Polly keeps the compressed audio in memory only and saves nothing until someone clips. What people say is never written down: the log only notes who said "clip that". `/privacy` leaves your voice out of clips, and `/voiceclip off` turns off the spoken trigger for the server.
+
+## The soundboard is a channel of buttons
+
+`/panel` posts a start message with **Add a sound**, **Stop** and **How to use** buttons, then the sounds A to Z, 25 to a message. Anything else posted in that channel disappears after a minute, so it stays tidy. Polly's announcements go to the voice channel's chat instead.
+
+## Polly runs on a Mac that stays on
+
+The real Polly runs all the time on the owner's Mac: it starts when the Mac does, restarts itself after a crash and keeps the Mac from sleeping. New features are tried out first on a separate test bot in a test server, so the real Polly only gets changes that already work.
+
+## Every command
+
+| Command | What it does |
+|---|---|
+| `/clip [seconds]` | Save the last 5–60 seconds of the call (30 by default) |
+| `/trim` | Cut seconds off the start or end of a sound, always from the full original |
+| `/rename`, `/delete` | Name or remove a sound |
+| `/upload` | Add a sound file (the **Add a sound** button does the same) |
+| `/play`, `/stop` | Play a sound by name, or stop the one playing |
+| `/sounds` | List all sounds |
+| `/panel` | Post the soundboard in this channel |
+| `/join`, `/leave` | Bring Polly into your voice channel, or send it away |
+| `/autojoin`, `/voiceclip` | Turn auto-joining or the spoken "clip that" on or off |
+| `/privacy` | Choose whether your voice can be in clips |
+| `/help` | How to use Polly in a few steps |
+
+## What's left
+
+- A two-person test of "clip that", including both saying it at once and saying it mid-sentence.
+- Watch for false clips. If they happen, require "Polly" before "clip that" again.
+- Then this part is done, and the old test clip bot can be retired.
+- After that: running Polly on a small cloud server that updates itself. Later still, a web page with big sound tiles and search.
+
+For step-by-step instructions, see [How to use Polly](how-to-use-polly.md).

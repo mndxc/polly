@@ -22,9 +22,8 @@ Milestone 1 (recording test) is done and milestone 2 (soundboard: upload, button
 - The owner is beginner-to-intermediate. Explain things in plain language, avoid jargon, and say what a command does before running it.
 
 ## Keep the "How Polly works" page up to date
-The friends read a shared explainer page with a diagram: **https://claude.ai/artifact/2wSNxc4QtNrMsBEtx8G1YP** (artifact slug `0fb2f13e-4c57-45a7-81e7-376ecbc53d84`). Its source is **`docs/how-polly-works.html`**.
-- Whenever a change alters what users see or how Polly behaves (commands, buttons, clipping, the "clip that" trigger, joining/leaving, privacy, timings, where it runs, what's next), update `docs/how-polly-works.html` in the same branch, keeping the diagram, the command table and "What's left" true. Keep `docs/how-to-use-polly.md` in step too.
-- Then republish it: `get_artifact` for the current version and read mode, then `publish_files` with that slug, `base_version`, `shared_live` set to the read mode (e.g. `users`), and the file as `index.html`. Do it when the change is merged to `main` (the page describes the real Polly), or say in the status entry that it's waiting.
+The friends read **`docs/how-polly-works.md`** on GitHub: a plain explanation plus a diagram, **`docs/how-polly-works.svg`** (a picture file with fixed colours and a white background, so it reads in GitHub's light and dark modes).
+- Whenever a change alters what users see or how Polly behaves (commands, buttons, clipping, the "clip that" trigger, joining/leaving, privacy, timings, where it runs, what's next), update both files in the same branch, keeping the diagram, the command table and "What's left" true. Keep `docs/how-to-use-polly.md` in step too.
 - It's written for the friends: plain words, no developer details (no file paths, test-bot names or tool commands).
 
 ## Working rules
