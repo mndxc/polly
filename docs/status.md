@@ -2,6 +2,33 @@
 
 Newest first. Update this at the end of each work session so the other developer (and their Claude) can pick up where things stand.
 
+## 2026-12-11: Clipping, auto-join, tidy soundboard, real Polly always on (owner)
+**Done**
+- **Milestone 3 (b) clipping:** `polly/recorder.py` keeps each person's compressed audio packets for 60 s and decodes only when someone clips. Packets are sorted first, so late ones are no longer lost (the add-on's reorder buffer threw them away), and each burst of speech is pinned to real time so people stay in sync. It strips RTP padding and decrypts DAVE itself.
+- **🎬 Clip that** button and `/clip [seconds]`: the last 30 s become *clip 1*, *clip 2*…, silence trimmed off both ends, leveled, posted with an MP3 preview in the voice channel's chat. `/trim` always cuts from the untrimmed original (`0 0` undoes it). `/privacy` leaves a person out of clips.
+- **Milestone 3 (c) auto-join:** Polly joins the busiest voice channel (never AFK) when someone joins, and at startup; leaves when it's empty. `/autojoin off` turns it off.
+- **Tidy soundboard channel** (`/panel keep_clean`, on by default): anything posted below the soundboard disappears after a minute. Polly's own announcements go to the voice channel's chat; command replies are private. Start message says Polly is always on.
+- **Real Polly bot created** ("Polly", private: Public Bot off, install link None) and added to **Polly Lab for now**. Its token is only in `polly-live/.env`.
+- **Always on (decision 0011):** `tools/live.py` runs the real Polly from `polly-live` (a separate copy on `main`) as a macOS launch agent: starts at login, restarts after a crash, keeps the Mac awake, rotating log in `polly-live/data/polly.log`.
+- Tested in Polly Lab with Polly Test: joining, clipping (17.3 s clip made in under a second, clean apart from 3 × 20 ms gaps at the very start), auto-join at startup.
+
+**Fixed along the way**
+- Polly joined voice deafened, so it could never hear. Now it joins undeafened as a listening client.
+- On a listening connection, `stop()` stops listening too: ⏹️ Stop would have ended clipping. Uses `stop_playing()` now.
+- Joining voice could look frozen for ~2.5 min (discord.py retries 5 × 30 s, and Polly answered only after joining). Polly now answers first, gives up after 20 s, clears a stuck voice session and retries once.
+- Sounds are read into memory to play, so they can be trimmed or deleted while playing (Windows can't replace an open file).
+
+**Notes**
+- First clip: 52 of ~800 packets failed DAVE decryption. They all seem to be in the first seconds after joining (before the DAVE handshake finishes). The log now says when failures happen: check after the next clips.
+- Polly Test and the real Polly are both in Polly Lab: don't run both at once with auto-join on, or both join voice.
+
+**Next**
+- Owner: make `#soundboard` in the server where the real Polly is, run `/panel` there, and give Polly Manage Messages there.
+- Two-person clipping test (DAVE keys are per person).
+- Check whether DAVE failures only happen right after joining; if so, wait for the handshake before keeping packets.
+- Milestone 3 (d): the "Polly, clip that" voice trigger with Whisper running directly on the Mac.
+- When the friends' server is ready: invite the real Polly there (`tools/live.py` doesn't change). Tell the friends Polly now listens while they're in voice.
+
 ## 2026-12-11: Python records voice through DAVE; easier soundboard; plan reordered (owner)
 **Done**
 - **Recording in Python works** (milestone 3, step a). `tools/record_test.py` joins whoever is in voice, records 60 s, saves one WAV per person plus a mix, and prints a report. Solo test (owner, AirPods): 0 decryption failures, 0 decoding errors, sounds much better than the first try.
