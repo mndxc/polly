@@ -202,7 +202,23 @@ async def run(client: discord.Client, seconds: int, counts: Counts) -> None:
         if channel is None:
             await asyncio.sleep(1)
     print(f"Joining “{channel.name}” in {channel.guild.name}…")
-    vc = await channel.connect(cls=voice_recv.VoiceRecvClient)
+    vc = None
+    for attempt in (1, 2):
+        # If an earlier run crashed, Discord may still think the bot is in voice and not answer
+        # a new join. Telling it "not in any channel" first clears that.
+        await channel.guild.change_voice_state(channel=None)
+        await asyncio.sleep(2)
+        try:
+            vc = await channel.connect(cls=voice_recv.VoiceRecvClient, timeout=20, reconnect=False)
+            break
+        except (asyncio.TimeoutError, discord.ClientException) as e:
+            if channel.guild.voice_client is not None:
+                await channel.guild.voice_client.disconnect(force=True)
+            print(f"   Discord didn't let it join ({type(e).__name__})." + (" Trying once more…" if attempt == 1 else ""))
+    if vc is None:
+        print("\n❌ Couldn't join voice. In Discord, if “Polly Test” still shows in the voice channel, "
+              "right-click it → Disconnect. Then wait a minute and run this again.")
+        return
     for _ in range(50):  # wait up to 5 s for the encryption handshake
         if vc._connection.dave_session is None or vc._connection.dave_session.ready:
             break
