@@ -10,4 +10,8 @@ av==19.0.2
 # Measures perceived loudness (EBU R128) so every sound plays at the same volume.
 pyloudnorm==0.2.0
 numpy>=2.0
+# Speech recognition for "Polly, clip that", run on this computer (decision 0004). Works everywhere, on the processor.
+faster-whisper==1.2.1
+# The same on a Mac's graphics chip (Apple silicon only), about as fast with a more accurate model.
+mlx-whisper==0.4.3; sys_platform == "darwin" and platform_machine == "arm64"
 python-dotenv>=1.0

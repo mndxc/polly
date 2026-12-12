@@ -2,6 +2,28 @@
 
 Newest first. Update this at the end of each work session so the other developer (and their Claude) can pick up where things stand.
 
+## 2026-12-11: "Polly, clip that" works; clean stops (owner)
+**Done**
+- **Milestone 3 (d) voice trigger:** saying **"Polly, clip that"** (or just "clip that") in voice saves the last 30 s, ending 0.25 s after "that", and posts it in the voice channel's chat like the 🎬 button. `polly/trigger.py`.
+  - Each person's speech is checked on its own: when they pause (0.5 s), or every 4 s if they keep talking (each check repeats the last 1.5 s so a phrase cut in half is still heard).
+  - Whisper runs on this computer (decision 0004): **mlx-whisper small.en on the graphics chip** on Apple silicon Macs, **faster-whisper base.en on the processor** everywhere else (Windows too). `POLLY_WHISPER_MODEL` picks another model. A check takes ~0.3–0.5 s.
+  - Lessons from the test clip bot kept: one attempt at temperature 0 (repeats like "yo yo yo" are real), an output cap, "flip that" counts, per-person cooldown (10 s), two people at once make one clip.
+  - A hint phrase ("Polly, clip that!") makes Whisper write "clip that" where it otherwise wrote "Click that" or "flip that". Checked that it doesn't make Whisper imagine the phrase in noise or silence.
+  - What people say is never logged or kept: only "Heard clip that from <id>".
+  - `/voiceclip on|off` per server; `POLLY_VOICE_TRIGGER=off` turns it off entirely.
+- Tested live in Polly Lab (owner, solo): 3 spoken clips. Said after a pause: posted 1.2 s later. Said mid-sentence with 8 s checks: 2.6–3.2 s later, hence the change to 4 s checks.
+- **Polly leaves voice before stopping** (stop signal or Ctrl+C). Before, `tools/live.py stop` left a leftover "Polly" showing in the voice channel for minutes: the launch agent ran Polly under `caffeinate`, so the stop signal never reached Polly. Now Polly runs directly and keeps the Mac awake itself (`POLLY_KEEP_AWAKE`). `live.py update` rewrites the launch agent.
+- **Slash commands are only registered when they change.** Re-registering on every start made Discord hold Polly back ~40 s after a few restarts.
+
+**Notes**
+- DAVE failures again only in the first 0.2–1.7 s after Polly started listening (102 packets). Fits the guess that it's the handshake after joining.
+- The first check after starting can take ~1 s; after that ~0.4 s.
+
+**Next**
+- Two-person test of "clip that", including both saying it at once and someone saying it mid-sentence.
+- Watch for false clips (something that sounds like "clip that"). If it happens, require "Polly" before it.
+- Milestone 3 is then done: retire the Docker test clip bot (`polly-sandbox`).
+
 ## 2026-12-11: Clipping, auto-join, tidy soundboard, real Polly always on (owner)
 **Done**
 - **Milestone 3 (b) clipping:** `polly/recorder.py` keeps each person's compressed audio packets for 60 s and decodes only when someone clips. Packets are sorted first, so late ones are no longer lost (the add-on's reorder buffer threw them away), and each burst of speech is pinned to real time so people stay in sync. It strips RTP padding and decrypts DAVE itself.

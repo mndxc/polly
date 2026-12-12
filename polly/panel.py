@@ -81,7 +81,7 @@ START_TEXT = """\
 **2.** Press a sound's button below. Polly comes into your channel and plays it.
 **3.** Press **⏹️ Stop** to cut it off.
 
-Something funny just happened? Press **🎬 Clip that**: the last 30 seconds become a new sound.
+Something funny just happened? Say **“Polly, clip that”** or press **🎬 Clip that**: the last 30 seconds become a new sound.
 To add your own sound file, press **➕ Add a sound**."""
 
 TIDY_NOTE = """
@@ -101,10 +101,10 @@ HELP_TEXT = """\
 3. Pressing another button cuts off the first sound. **⏹️ Stop** cuts it off without playing anything.
 
 **Clip that**
-1. Press **🎬 Clip that** (or type `/clip`). Polly is already in your voice channel: it joins when you do.
+1. Say **“Polly, clip that”** out loud, or press **🎬 Clip that** (or type `/clip`). Polly is already in your voice channel: it joins when you do.
 2. The last 30 seconds of the call become a new sound called *clip 1*, *clip 2*… Quiet bits at the start and end are cut off.
 3. Give it a better name with `/rename`. Too long? `/trim` cuts seconds off the start or end. Trimming always starts from the whole clip, so you can try again.
-It only remembers the last 60 seconds, and nothing is saved unless someone clips. `/privacy` leaves you out of clips.
+It only remembers the last 60 seconds, and nothing is saved unless someone clips. `/privacy` leaves you out of clips. `/voiceclip off` stops “clip that” from working in this server.
 
 **Add a sound**
 1. Press **➕ Add a sound**.

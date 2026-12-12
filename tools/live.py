@@ -87,13 +87,15 @@ def write_plist() -> None:
     PLIST.parent.mkdir(parents=True, exist_ok=True)
     plist = {
         "Label": LABEL,
-        # caffeinate keeps the Mac awake (on power, lid open) for as long as Polly runs
-        "ProgramArguments": ["/usr/bin/caffeinate", "-is", str(PYTHON), "-u", "-m", "polly"],
+        # Polly runs directly (not under caffeinate) so "stop" reaches it and it can leave voice first;
+        # POLLY_KEEP_AWAKE makes it keep the Mac awake itself (on power, lid open) while it runs
+        "ProgramArguments": [str(PYTHON), "-u", "-m", "polly"],
         "WorkingDirectory": str(LIVE),
         "RunAtLoad": True,  # start at login
         "KeepAlive": True,  # restart if it stops for any reason
         "ThrottleInterval": 30,  # but wait 30 s between restarts
-        "EnvironmentVariables": {"POLLY_LOG_FILE": LOG.name},
+        "EnvironmentVariables": {"POLLY_LOG_FILE": LOG.name, "POLLY_KEEP_AWAKE": "on"},
+        "ExitTimeOut": 20,  # seconds Polly gets to leave voice when stopped, before macOS forces it
         "StandardOutPath": str(CRASH_LOG),
         "StandardErrorPath": str(CRASH_LOG),
         "ProcessType": "Interactive",  # don't let macOS slow it down in the background
@@ -139,7 +141,7 @@ def update() -> None:
     run("git", "-C", LIVE, "pull", "--ff-only")
     run(PYTHON, "-m", "pip", "install", "--quiet", "-r", LIVE / "requirements.txt")
     if is_loaded():
-        restart()
+        start()  # rewrites the launch agent's settings too, in case they changed
     else:
         print("Updated. It isn't running; start it with: python tools/live.py start")
 

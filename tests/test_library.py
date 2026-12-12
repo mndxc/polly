@@ -121,3 +121,11 @@ def test_auto_join_is_on_unless_turned_off(lib):
     assert not lib.auto_join(1) and lib.auto_join(2)
     lib.set_auto_join(1, True)
     assert lib.auto_join(1)
+
+
+def test_voice_trigger_is_on_unless_turned_off(lib):
+    assert lib.voice_trigger(1)
+    lib.set_voice_trigger(1, False)
+    assert not lib.voice_trigger(1) and lib.voice_trigger(2)
+    lib.set_voice_trigger(1, True)
+    assert lib.voice_trigger(1)
