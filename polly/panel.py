@@ -75,12 +75,23 @@ def build(page_sounds: list[Sound], page: int, page_count: int) -> tuple[str, di
 
 START_TEXT = """\
 ## 🔊 Polly soundboard
+🟢 **Polly is always on.** Its buttons work any time: just be in a voice channel.
+
 **1.** Join a voice channel.
 **2.** Press a sound's button below. Polly comes into your channel and plays it.
 **3.** Press **⏹️ Stop** to cut it off.
 
 Something funny just happened? Press **🎬 Clip that**: the last 30 seconds become a new sound.
 To add your own sound file, press **➕ Add a sound**."""
+
+TIDY_NOTE = """
+
+🧹 *This channel is just for the soundboard, so the buttons are always right here. \
+Anything else posted below it disappears after a minute. New clips are announced in the voice channel's chat.*"""
+
+
+def start_text(tidy: bool) -> str:
+    return START_TEXT + (TIDY_NOTE if tidy else "")
 
 HELP_TEXT = """\
 ## How to use Polly
@@ -102,6 +113,7 @@ Polly not in voice yet? `/join` brings it in. It only remembers the last 60 seco
 4. Press **Submit**. Wait a few seconds: the new button appears on the soundboard.
 
 **Good to know**
+• Polly is always on. It comes into your voice channel when you play a sound or press 🎬 Clip that.
 • Polly leaves the voice channel by itself when everyone else has left.
 • Only you can see this message. Press *Dismiss message* below it to close it.
 • Stuck? Ask in the chat. Nothing you press here can break Polly."""

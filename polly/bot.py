@@ -22,6 +22,8 @@ MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 CLIP_SECONDS = 30  # what 🎬 Clip that saves; /clip can ask for 5 to 60
 ALREADY_CLIPPED_SECONDS = 3  # two people pressing Clip that at once make one clip
 
+TIDY_AFTER_SECONDS = 60  # how long other messages stay below the soundboard before Polly removes them
+
 LISTENING_NOTICE = (
     "🎙️ Polly is listening in this channel so you can clip funny moments. It only remembers the last "
     "60 seconds, and nothing is saved unless someone presses **🎬 Clip that**. "
@@ -42,6 +44,7 @@ class Polly(discord.Client):
         self._last_clip: dict[int, tuple[float, str]] = {}  # server -> (when, clip name)
         self._tasks: set[asyncio.Task] = set()
         self._panels_refreshed = False
+        self._tidy_warned: set[int] = set()  # servers already told (in the log) that Polly can't delete messages
         self.tree.on_error = self.on_command_error  # type: ignore[method-assign]
         add_commands(self)
 
@@ -74,6 +77,63 @@ class Polly(discord.Client):
                     await self.refresh_panels(guild)
                 except discord.HTTPException as e:
                     log.warning("Couldn't update the soundboard in %s: %s", guild.name, e)
+                self._background(self.tidy_all(guild))
+
+    # --- keeping the soundboard channel tidy ---
+
+    def _background(self, coro) -> None:
+        task = asyncio.create_task(coro)
+        self._tasks.add(task)  # keep a reference so it isn't cleaned up before it runs
+        task.add_done_callback(self._tasks.discard)
+
+    async def on_message(self, message: discord.Message) -> None:
+        if message.guild is None or not self.library.is_tidy(message.channel.id):
+            return
+        if self.user and message.author.id == self.user.id and message.type == discord.MessageType.default:
+            return  # Polly's own messages here are soundboard pages (it posts nothing else in this channel)
+        self._background(self._tidy_later(message))
+
+    async def _tidy_later(self, message: discord.Message) -> None:
+        await asyncio.sleep(TIDY_AFTER_SECONDS)
+        await self._tidy(message)
+
+    async def _tidy(self, message: discord.Message) -> None:
+        if self.library.is_panel_message(message.id) or message.pinned:
+            return
+        try:
+            await message.delete()
+        except discord.NotFound:
+            pass
+        except discord.Forbidden:
+            guild = message.guild
+            if guild and guild.id not in self._tidy_warned:
+                self._tidy_warned.add(guild.id)
+                log.warning("Can't tidy the soundboard channel in %s: give Polly the Manage Messages permission",
+                            guild.name)
+
+    async def tidy_all(self, guild: discord.Guild) -> None:
+        """Remove what was posted below the soundboard while Polly was off (never anything older)."""
+        for channel_id in {p.channel_id for p in self.library.panels(guild.id)}:
+            channel = guild.get_channel(channel_id)
+            start = self.library.start_message(channel_id)
+            if not self.library.is_tidy(channel_id) or start is None or not isinstance(channel, discord.TextChannel):
+                continue
+            try:
+                async for message in channel.history(limit=200, after=discord.Object(start)):
+                    await self._tidy(message)
+            except discord.HTTPException as e:
+                log.warning("Couldn't tidy #%s: %s", channel, e)
+
+    async def announce(self, channel, text: str, file: discord.File | None = None) -> bool:
+        """Tell the people in a voice call, in that voice channel's own chat. False if that didn't work."""
+        if channel is None:
+            return False
+        try:
+            await channel.send(text, **({"file": file} if file else {}))
+            return True
+        except (discord.HTTPException, AttributeError) as e:
+            log.info("Couldn't post in %s: %s", channel, e)
+            return False
 
     async def on_interaction(self, interaction: discord.Interaction) -> None:
         # Every button press and command that reaches Polly, so "nothing happened" can be told apart from "never arrived"
@@ -146,9 +206,7 @@ class Polly(discord.Client):
         buffer.leave_out(self.library.left_out(guild.id))
         recorder.listen(vc, buffer)
         activity.polly(guild, f"started listening in #{vc.channel}")
-        task = asyncio.create_task(self._post_listening_notice(vc.channel))
-        self._tasks.add(task)  # keep a reference so it isn't cleaned up before it runs
-        task.add_done_callback(self._tasks.discard)
+        self._background(self.announce(vc.channel, LISTENING_NOTICE))
         return True
 
     async def _post_listening_notice(self, channel) -> None:
@@ -189,7 +247,7 @@ class Polly(discord.Client):
         heard_for = end - (buffer.listening_since or end)
         start = end - min(seconds, heard_for)
         streams = buffer.snapshot()
-        await interaction.response.defer(thinking=True)
+        await interaction.response.defer(ephemeral=True, thinking=True)  # private: keeps the soundboard tidy
         sound = lib.reserve(guild.id, lib.next_clip_name(guild.id), member.id)
         with tempfile.TemporaryDirectory() as tmp:
             preview = Path(tmp) / f"{sound.name}.mp3"
@@ -219,12 +277,19 @@ class Polly(discord.Client):
                      sound.name, duration, len(streams), c.kept, failures, c.unknown_speaker)
             activity.record(interaction, f"{action} → “{sound.name}” ({duration:.1f} s) in #{vc.channel}")
             note = "" if heard_for >= seconds else f" (Polly had only been listening for {heard_for:.0f} s)"
-            await interaction.followup.send(
+            told_call = await self.announce(
+                vc.channel,
                 f"🎬 {member.mention} clipped the last {min(seconds, heard_for):.0f} seconds{note} → "
-                f"**{sound.name}** ({duration:.1f} s). Its button is on the soundboard.\n"
-                f"Give it a name with `/rename`. Too long? `/trim` cuts seconds off the start or end.",
-                file=discord.File(preview),
+                f"**{sound.name}** ({duration:.1f} s). Its button is on the soundboard.",
+                discord.File(preview),
             )
+            tips = "Give it a name with `/rename`. Too long? `/trim` cuts seconds off the start or end."
+            if told_call:
+                await interaction.followup.send(f"🎬 Saved **{sound.name}** ({duration:.1f} s), posted in "
+                                                f"{vc.channel.mention}'s chat. {tips}", ephemeral=True)
+            else:
+                await interaction.followup.send(f"🎬 Saved **{sound.name}** ({duration:.1f} s). {tips}",
+                                                file=discord.File(preview), ephemeral=True)
 
     async def join(self, interaction: discord.Interaction, action: str) -> None:
         """Bring Polly into the member's voice channel and start listening."""
@@ -301,9 +366,10 @@ class Polly(discord.Client):
                     continue
                 await self._update_channel(channel, existing, sound_pages)
 
-    async def post_panel(self, channel: discord.abc.Messageable, guild: discord.Guild) -> None:
+    async def post_panel(self, channel: discord.abc.Messageable, guild: discord.Guild, tidy: bool = True) -> None:
         """Post a fresh soundboard at the bottom of this channel, replacing any older one there."""
         lock = self._panel_locks.setdefault(guild.id, asyncio.Lock())
+        self.library.set_tidy(guild.id, channel.id, tidy)  # type: ignore[attr-defined]
         async with lock:
             for old in self.library.panels(guild.id):
                 if old.channel_id == channel.id:  # type: ignore[attr-defined]
@@ -312,7 +378,7 @@ class Polly(discord.Client):
                         await channel.get_partial_message(old.message_id).delete()  # type: ignore[attr-defined]
                     except discord.HTTPException:
                         pass
-            start = await channel.send(panel.START_TEXT, view=panel.StartView())
+            start = await channel.send(panel.start_text(tidy), view=panel.StartView())
             self.library.add_panel(guild.id, channel.id, start.id, panel.CONTROLS_PAGE)  # type: ignore[attr-defined]
             sound_pages = panel.pages(self.library.sounds(guild.id))
             await self._update_channel(channel, [], sound_pages, guild_id=guild.id)
@@ -321,8 +387,8 @@ class Polly(discord.Client):
         guild_id = guild_id or channel.guild.id
         for start in [p for p in existing if p.page == panel.CONTROLS_PAGE]:
             try:  # keep the start message's wording up to date
-                await channel.get_partial_message(start.message_id).edit(content=panel.START_TEXT,
-                                                                         view=panel.StartView())
+                await channel.get_partial_message(start.message_id).edit(
+                    content=panel.start_text(self.library.is_tidy(channel.id)), view=panel.StartView())
             except discord.NotFound:
                 self.library.remove_panel(start.message_id)
         existing = sorted((p for p in existing if p.page >= 0), key=lambda p: p.page)
@@ -377,7 +443,7 @@ class Polly(discord.Client):
             await refuse(interaction, action, f"{e} Try again with a different name.")
             return
         try:
-            await interaction.response.defer(thinking=True)
+            await interaction.response.defer(ephemeral=True, thinking=True)  # private: keeps the soundboard tidy
         except discord.HTTPException:
             lib.delete(interaction.guild.id, sound.id)  # don't leave a half-made sound blocking its name
             raise
@@ -401,8 +467,11 @@ class Polly(discord.Client):
             return
         lib.finish(sound.id, prepared.duration)
         activity.record(interaction, f"{action} → added “{sound.name}” ({prepared.duration:.1f} s)")
-        await interaction.followup.send(f"🔊 {interaction.user.mention} added **{sound.name}** "
-                                        f"({prepared.duration:.1f} s). Its button is on the soundboard.")
+        await interaction.followup.send(f"🔊 Added **{sound.name}** ({prepared.duration:.1f} s). "
+                                        f"Its button is on the soundboard.", ephemeral=True)
+        voice = getattr(interaction.user, "voice", None)
+        if voice and voice.channel:  # let the people in the call know
+            await self.announce(voice.channel, f"🔊 {interaction.user.mention} added **{sound.name}** to the soundboard.")
         await self.refresh_panels(interaction.guild)
 
 
@@ -495,11 +564,17 @@ def add_commands(bot: Polly) -> None:
 
     @tree.command(name="panel", description="Post the soundboard in this channel (replaces an older one here)")
     @app_commands.guild_only()
-    async def post_panel(interaction: discord.Interaction):
+    @app_commands.describe(keep_clean="Remove anything else posted below the soundboard after a minute (default: yes). "
+                                      "Say no if people chat in this channel.")
+    async def post_panel(interaction: discord.Interaction, keep_clean: bool = True):
         assert interaction.guild is not None and interaction.channel is not None
-        activity.record(interaction, f"/panel in #{interaction.channel}")
-        await interaction.response.send_message("Posting the soundboard. Tip: pin the first message so it's easy to find.", ephemeral=True)
-        await bot.post_panel(interaction.channel, interaction.guild)  # type: ignore[arg-type]
+        activity.record(interaction, f"/panel in #{interaction.channel}" + (" (kept clean)" if keep_clean else ""))
+        tidy_note = (" This channel is now kept clean: anything posted below the soundboard disappears after a "
+                     "minute (older messages are left alone). Polly needs the **Manage Messages** permission here "
+                     "to remove other people's messages. `/panel keep_clean:False` turns this off."
+                     if keep_clean else "")
+        await interaction.response.send_message("Posting the soundboard." + tidy_note, ephemeral=True)
+        await bot.post_panel(interaction.channel, interaction.guild, tidy=keep_clean)  # type: ignore[arg-type]
 
     @tree.command(description="List the sounds")
     @app_commands.guild_only()
@@ -527,7 +602,7 @@ def add_commands(bot: Polly) -> None:
             await refuse(interaction, action, str(e))
             return
         activity.record(interaction, action)
-        await interaction.response.send_message(f"Renamed **{sound.name}** to **{new_name}**.")
+        await interaction.response.send_message(f"Renamed **{sound.name}** to **{new_name}**.", ephemeral=True)
         await bot.refresh_panels(interaction.guild)  # type: ignore[arg-type]
 
     @tree.command(description="Delete a sound (the person who added it, or someone who can manage the server)")
@@ -545,7 +620,7 @@ def add_commands(bot: Polly) -> None:
             return
         lib.delete(sound.guild_id, sound.id)
         activity.record(interaction, action)
-        await interaction.response.send_message(f"🗑️ Deleted **{sound.name}**.")
+        await interaction.response.send_message(f"🗑️ Deleted **{sound.name}**.", ephemeral=True)
         await bot.refresh_panels(interaction.guild)  # type: ignore[arg-type]
 
     @tree.command(description="Save the last few seconds of the voice call as a new sound")

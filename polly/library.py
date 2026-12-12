@@ -70,6 +70,10 @@ class Library:
                 user_id INTEGER NOT NULL,
                 PRIMARY KEY (guild_id, user_id)
             );
+            CREATE TABLE IF NOT EXISTS tidy_channels (
+                channel_id INTEGER PRIMARY KEY,
+                guild_id INTEGER NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS panels (
                 message_id INTEGER PRIMARY KEY,
                 guild_id INTEGER NOT NULL,
@@ -183,6 +187,26 @@ class Library:
             "SELECT * FROM panels WHERE guild_id = ? ORDER BY channel_id, page", (guild_id,)
         ).fetchall()
         return [Panel(r["guild_id"], r["channel_id"], r["message_id"], r["page"]) for r in rows]
+
+    def is_panel_message(self, message_id: int) -> bool:
+        return self.db.execute("SELECT 1 FROM panels WHERE message_id = ?", (message_id,)).fetchone() is not None
+
+    # --- soundboard channels Polly keeps tidy (only the soundboard below its start message) ---
+
+    def set_tidy(self, guild_id: int, channel_id: int, tidy: bool) -> None:
+        if tidy:
+            self.db.execute("INSERT OR IGNORE INTO tidy_channels (channel_id, guild_id) VALUES (?, ?)",
+                            (channel_id, guild_id))
+        else:
+            self.db.execute("DELETE FROM tidy_channels WHERE channel_id = ?", (channel_id,))
+        self.db.commit()
+
+    def is_tidy(self, channel_id: int) -> bool:
+        return self.db.execute("SELECT 1 FROM tidy_channels WHERE channel_id = ?", (channel_id,)).fetchone() is not None
+
+    def start_message(self, channel_id: int) -> int | None:
+        row = self.db.execute("SELECT message_id FROM panels WHERE channel_id = ? AND page = -1", (channel_id,)).fetchone()
+        return row[0] if row else None
 
     def remove_panel(self, message_id: int) -> None:
         self.db.execute("DELETE FROM panels WHERE message_id = ?", (message_id,))

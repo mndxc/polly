@@ -101,3 +101,15 @@ def test_left_out_of_clips(lib):
     assert lib.left_out(1) == {10}
     lib.set_left_out(1, 10, False)
     assert lib.left_out(1) == set()
+
+
+def test_tidy_channels_and_start_message(lib):
+    lib.add_panel(1, 100, 1000, -1)  # the start message
+    lib.add_panel(1, 100, 1001, 0)
+    assert lib.start_message(100) == 1000 and lib.start_message(200) is None
+    assert lib.is_panel_message(1001) and not lib.is_panel_message(5)
+    assert not lib.is_tidy(100)
+    lib.set_tidy(1, 100, True)
+    assert lib.is_tidy(100)
+    lib.set_tidy(1, 100, False)
+    assert not lib.is_tidy(100)
