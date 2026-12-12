@@ -6,6 +6,7 @@ import asyncio
 import logging
 import os
 import shutil
+import signal
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -76,6 +77,22 @@ class Polly(discord.Client):
             log.info("Registered %d slash commands", len(synced))
         if self.voice_trigger:
             self._background(self.listen_for_clip_that())
+        # "Stop" from macOS (tools/live.py) or Linux: shut down properly, leaving voice first. Ctrl+C already does.
+        try:
+            asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, lambda: self._background(self.close()))
+        except (NotImplementedError, AttributeError):  # Windows has no SIGTERM handlers here
+            pass
+
+    async def close(self) -> None:
+        """Leave every voice channel before going offline. Otherwise Discord keeps showing Polly in the
+        channel for minutes after it has stopped."""
+        for vc in list(self.voice_clients):
+            try:
+                await asyncio.wait_for(vc.disconnect(force=True), timeout=5)
+                log.info("Left %s before stopping", vc.channel)
+            except Exception as e:
+                log.warning("Couldn't leave %s before stopping: %s", vc.channel, e)
+        await super().close()
 
     async def on_ready(self) -> None:
         log.info("Logged in as %s in %d server(s)", self.user, len(self.guilds))

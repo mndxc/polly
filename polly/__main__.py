@@ -3,6 +3,7 @@
 import logging
 from logging.handlers import RotatingFileHandler
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -35,6 +36,9 @@ def main() -> None:
     logging.getLogger("discord.ext.voice_recv.reader").setLevel(logging.WARNING)
     activity.log_to_file(data_dir)
     load_opus()
+    if os.getenv("POLLY_KEEP_AWAKE") and sys.platform == "darwin":
+        # the always-on Polly: keep the Mac awake (on power, lid open) until this program ends
+        subprocess.Popen(["/usr/bin/caffeinate", "-is", "-w", str(os.getpid())])
     library = Library(data_dir)
     try:
         Polly(library, sync_commands=sync).run(token, log_handler=None)
