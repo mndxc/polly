@@ -60,7 +60,7 @@ Make a channel just for the soundboard (for example `#soundboard`) and type `/pa
 | `/delete name` | Delete a sound (whoever added it, or someone who can manage the server) |
 | `/stop`, `/leave` | Stop the sound, or make Polly leave voice. It also leaves when everyone else has gone |
 
-**Docker isn't needed for Polly.** It was only used for the borrowed test clip bot in `polly-sandbox/`.
+**Docker isn't needed for Polly.** It was only used for a borrowed test clip bot, which is now retired and deleted.
 
 Sounds and the sound list are kept in the `data/` folder, which is never committed.
 
