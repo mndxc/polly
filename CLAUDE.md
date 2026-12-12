@@ -36,4 +36,4 @@ A Discord bot. Polly joins the friends' voice channel, keeps a rolling 60-second
 - **Collaborator's PRs:** never use `--admin`. Push, open the PR, and tell him the owner needs to approve it. After approval: `gh pr merge --merge --delete-branch`.
 - Each developer tests with **their own test bot in their own private test server**, never the real Polly in the real server.
 - Code must work on both macOS and Windows: no hard-coded `/` or `\` paths and no shell-specific scripts without a cross-platform alternative.
-- Programming language: **not decided yet** (see `docs/open-questions.md`). Don't scaffold code until milestone 1 settles it.
+- Programming language: **Python** with discord.py (decision 0009). Recording through DAVE in Python is still unproven: prove it in a test server before building on it.

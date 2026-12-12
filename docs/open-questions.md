@@ -1,6 +1,5 @@
 # Open questions
 
-- **Programming language:** JavaScript (discord.js) or Python (discord.py + voice-recv add-on)? Decided by milestone 1. See `research.md`.
 - **Trimming clips:** trim by hand in the panel, or automatically cut silence and keep the rest uncut?
 - **Soundboard tabs:** All / Favorites / Our clips / Imported (as in the mockup), per-person tabs, or tabs we create ourselves (per game, inside jokes)?
 - **Tile size:** how big and how many per screen? Depends on who has a second monitor vs. uses a phone.
