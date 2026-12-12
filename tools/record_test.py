@@ -1,0 +1,248 @@
+"""Milestone 3, step 1: can Polly (Python) record voice through Discord's encryption (DAVE)?
+
+How to run (Polly itself must NOT be running, and the test clip bot must not be in voice):
+    macOS:   .venv/bin/python tools/record_test.py
+    Windows: .venv\\Scripts\\python tools\\record_test.py
+
+It logs in with the token in .env, waits until someone joins a voice channel,
+joins them, records for 60 seconds, then leaves and saves:
+    data/record-test/<time>/<person>.wav   one file per person
+    data/record-test/<time>/everyone.wav   everyone mixed, in time order
+and prints a short report: how many audio packets came in, and how many
+couldn't be decrypted or decoded. Then listen to the files.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import logging
+import os
+import sys
+import time
+import wave
+from collections import defaultdict
+from datetime import datetime
+from pathlib import Path
+
+import discord
+import numpy as np
+from discord.ext import voice_recv
+from dotenv import load_dotenv
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from polly.voice import load_opus  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+RATE = 48000
+OPUS_SILENCE = b"\xf8\xff\xfe"
+
+log = logging.getLogger("record_test")
+
+
+class Counts:
+    def __init__(self) -> None:
+        self.packets: dict[int, int] = defaultdict(int)  # per user id
+        self.dave_ok = 0
+        self.dave_failed = 0
+        self.dave_failed_examples: list[str] = []
+        self.unknown_speaker = 0
+        self.opus_errors = 0
+
+
+def add_dave_decryption(vc: voice_recv.VoiceRecvClient, counts: Counts) -> None:
+    """The add-on removes Discord's transport encryption but not DAVE's. Add that layer.
+
+    discord.py already keeps the DAVE keys (vc._connection.dave_session) and davey can
+    decrypt with them; the add-on just never asks. So wrap its decrypt step.
+    """
+    import davey
+
+    decryptor = vc._reader.decryptor  # type: ignore[union-attr]
+    transport_decrypt = decryptor.decrypt_rtp
+
+    def decrypt_rtp(packet):
+        data = transport_decrypt(packet)
+        session = vc._connection.dave_session
+        if session is None or not vc._connection.dave_protocol_version or data == OPUS_SILENCE:
+            return data  # DAVE not in use for this call, or a silence frame (never DAVE-encrypted)
+        user_id = vc._ssrc_to_id.get(packet.ssrc)
+        if user_id is None:
+            counts.unknown_speaker += 1  # we don't know who it is yet, so we can't pick their key
+            return OPUS_SILENCE
+        try:
+            out = session.decrypt(user_id, davey.MediaType.audio, data)
+            counts.dave_ok += 1
+            return out
+        except Exception as e:
+            counts.dave_failed += 1
+            if len(counts.dave_failed_examples) < 3:
+                counts.dave_failed_examples.append(repr(e))
+            return OPUS_SILENCE
+
+    decryptor.decrypt_rtp = decrypt_rtp
+
+
+class Recorder(voice_recv.AudioSink):
+    """Keeps each person's decoded audio, placed by its RTP timestamp so pauses stay pauses."""
+
+    def __init__(self, counts: Counts) -> None:
+        super().__init__()
+        self.counts = counts
+        self.start = time.monotonic()
+        self.chunks: dict[int, list[tuple[int, bytes]]] = defaultdict(list)  # user id -> (sample offset, pcm)
+        self.names: dict[int, str] = {}
+        self._origin: dict[int, tuple[int, int]] = {}  # ssrc -> (first rtp timestamp, its sample offset)
+
+    def wants_opus(self) -> bool:
+        return False
+
+    def write(self, user, data) -> None:
+        if user is None or data.pcm is None:
+            return
+        self.counts.packets[user.id] += 1
+        self.names[user.id] = user.display_name
+        ssrc, ts = data.packet.ssrc, data.packet.timestamp
+        if ssrc not in self._origin:
+            self._origin[ssrc] = (ts, int((time.monotonic() - self.start) * RATE))
+        first_ts, first_offset = self._origin[ssrc]
+        offset = first_offset + ((ts - first_ts) & 0xFFFFFFFF)
+        self.chunks[user.id].append((offset, data.pcm))
+
+    def cleanup(self) -> None:
+        pass
+
+    def save(self, folder: Path) -> list[Path]:
+        folder.mkdir(parents=True, exist_ok=True)
+        tracks: dict[int, np.ndarray] = {}
+        for user_id, chunks in self.chunks.items():
+            end = max(o + len(p) // 4 for o, p in chunks)
+            track = np.zeros((end, 2), dtype=np.int32)
+            for offset, pcm in chunks:
+                frame = np.frombuffer(pcm, dtype="<i2").reshape(-1, 2)
+                track[offset : offset + len(frame)] = frame
+            tracks[user_id] = track
+        saved = []
+        for user_id, track in tracks.items():
+            name = "".join(c if c.isalnum() else "_" for c in self.names[user_id]) or str(user_id)
+            saved.append(write_wav(folder / f"{name}.wav", track))
+        if tracks:
+            length = max(len(t) for t in tracks.values())
+            mix = np.zeros((length, 2), dtype=np.int32)
+            for track in tracks.values():
+                mix[: len(track)] += track
+            saved.append(write_wav(folder / "everyone.wav", mix))
+        return saved
+
+
+def write_wav(path: Path, samples: np.ndarray) -> Path:
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes(np.clip(samples, -32768, 32767).astype("<i2").tobytes())
+    return path
+
+
+class OpusErrorCounter(logging.Handler):
+    def __init__(self, counts: Counts) -> None:
+        super().__init__(logging.ERROR)
+        self.counts = counts
+
+    def emit(self, record: logging.LogRecord) -> None:
+        if "opus" in record.getMessage().lower() or "decod" in record.getMessage().lower():
+            self.counts.opus_errors += 1
+
+
+async def run(client: discord.Client, seconds: int, counts: Counts) -> None:
+    await client.wait_until_ready()
+    print(f"\nLogged in as {client.user}. Waiting for someone to join a voice channel…")
+    channel = None
+    while channel is None:
+        for guild in client.guilds:
+            for vc_channel in guild.voice_channels:
+                if any(not m.bot for m in vc_channel.members):
+                    channel = vc_channel
+        if channel is None:
+            await asyncio.sleep(1)
+    print(f"Joining “{channel.name}” in {channel.guild.name}…")
+    vc = await channel.connect(cls=voice_recv.VoiceRecvClient)
+    for _ in range(50):  # wait up to 5 s for the encryption handshake
+        if vc._connection.dave_session is None or vc._connection.dave_session.ready:
+            break
+        await asyncio.sleep(0.1)
+    dave = vc._connection.dave_protocol_version
+    print(f"Connected. DAVE encryption: {'ON (version %d)' % dave if dave else 'off'}")
+    recorder = Recorder(counts)
+    vc.listen(recorder)
+    add_dave_decryption(vc, counts)
+    print(f"\n🔴 RECORDING for {seconds} seconds. Talk normally!\n")
+    for left in range(seconds, 0, -1):
+        if left % 10 == 0 or left <= 5:
+            print(f"   {left} s left…")
+        await asyncio.sleep(1)
+    vc.stop_listening()
+    await vc.disconnect()
+
+    folder = ROOT / "data" / "record-test" / datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+    files = recorder.save(folder)
+    report(recorder, counts, files, folder)
+
+
+def report(recorder: Recorder, counts: Counts, files: list[Path], folder: Path) -> None:
+    print("\n========== RESULT ==========")
+    if not counts.packets:
+        print("❌ No audio came in at all. Were you unmuted and talking?")
+    for user_id, n in counts.packets.items():
+        print(f"• {recorder.names[user_id]}: {n} audio packets ({n * 0.02:.0f} s of sound)")
+    total = counts.dave_ok + counts.dave_failed
+    if total:
+        print(f"• Encryption (DAVE): {counts.dave_ok} decrypted, {counts.dave_failed} failed")
+    for example in counts.dave_failed_examples:
+        print(f"    e.g. {example}")
+    if counts.unknown_speaker:
+        print(f"• {counts.unknown_speaker} packets arrived before Discord said who was talking (normal if a few)")
+    print(f"• Audio decoding errors: {counts.opus_errors}")
+    failed = counts.dave_failed + counts.opus_errors
+    if counts.packets and failed <= max(5, total // 100):
+        print("\n✅ Looks good on paper. Now LISTEN to the files: is it clean, or choppy/robotic/silent?")
+    elif counts.packets:
+        print("\n⚠️ Too many errors. Send this whole report to Claude.")
+    print(f"\nFiles are in: {folder}")
+    for f in files:
+        print(f"   {f.name}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--seconds", type=int, default=60, help="how long to record (default 60)")
+    args = parser.parse_args()
+
+    load_dotenv(ROOT / ".env")
+    token = os.getenv("DISCORD_BOT_TOKEN")
+    if not token:
+        sys.exit("DISCORD_BOT_TOKEN is missing from .env.")
+    logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
+    counts = Counts()
+    logging.getLogger("discord.ext.voice_recv").addHandler(OpusErrorCounter(counts))
+    load_opus()
+
+    intents = discord.Intents.default()
+    client = discord.Client(intents=intents)
+
+    async def go() -> None:
+        async with client:
+            task = asyncio.create_task(run(client, args.seconds, counts))
+            login = asyncio.create_task(client.start(token))
+            done, _ = await asyncio.wait({task, login}, return_when=asyncio.FIRST_COMPLETED)
+            for t in done:
+                t.result()  # show the error if something broke
+
+    try:
+        asyncio.run(go())
+    except KeyboardInterrupt:
+        print("\nStopped.")
+
+
+if __name__ == "__main__":
+    main()
