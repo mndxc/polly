@@ -6,7 +6,7 @@ Read this first. Two people work on this project, each with their own Claude. Th
 A Discord bot. Polly joins the friends' voice channel, keeps a rolling 60-second buffer of everyone's audio, and saves a clip on "Polly, clip that". Clips and uploaded sounds form a large soundboard that plays back into the voice channel.
 
 ## Current status
-Milestone 1 (recording test) is done and milestone 2 (soundboard: upload, button panel, playback) is built. See **`docs/status.md`** for the latest progress and the next steps. Read it first when you start a session, and add an entry to it when you finish one. **Next is milestone 3 in `docs/roadmap.md`: clipping and "Polly, clip that"**, moved up by decision 0010 so the Docker-based test clip bot can be retired soon. Its first step is proving that Python can record voice through Discord's encryption (DAVE).
+Milestone 1 (recording test) is done and milestone 2 (soundboard: upload, button panel, playback) is built. See **`docs/status.md`** for the latest progress and the next steps. Read it first when you start a session, and add an entry to it when you finish one. Milestone 3 (clipping, including "Polly, clip that") is built; what's left is a two-person test, then retiring the Docker-based test clip bot. After that comes milestone 4 in `docs/roadmap.md`.
 
 **If you are the collaborator's Claude and this is your first session:** help him (1) get added as a collaborator if he isn't already, (2) create his own test bot and private test server, and (3) review `docs/clip-import-format.md` against his Craig-processing project.
 
