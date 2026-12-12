@@ -1,10 +1,13 @@
 """The list of sounds and button panels, kept in a small SQLite database file.
 
-The audio itself lives next to it, in sounds/<server id>/<sound id>.wav.
+The audio itself lives next to it, in sounds/<server id>/<sound id>.wav. A sound
+that has been trimmed also keeps its untrimmed version, <sound id>.original.wav,
+so every trim starts from the whole sound and can be undone.
 """
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -62,6 +65,18 @@ class Library:
                 plays INTEGER NOT NULL DEFAULT 0,
                 UNIQUE (guild_id, name)
             );
+            CREATE TABLE IF NOT EXISTS left_out (
+                guild_id INTEGER NOT NULL,
+                user_id INTEGER NOT NULL,
+                PRIMARY KEY (guild_id, user_id)
+            );
+            CREATE TABLE IF NOT EXISTS auto_join_off (
+                guild_id INTEGER PRIMARY KEY
+            );
+            CREATE TABLE IF NOT EXISTS tidy_channels (
+                channel_id INTEGER PRIMARY KEY,
+                guild_id INTEGER NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS panels (
                 message_id INTEGER PRIMARY KEY,
                 guild_id INTEGER NOT NULL,
@@ -83,6 +98,15 @@ class Library:
 
     def sound_path(self, guild_id: int, sound_id: int) -> Path:
         return self.data_dir / "sounds" / str(guild_id) / f"{sound_id}.wav"
+
+    def original_path(self, guild_id: int, sound_id: int) -> Path:
+        return self.data_dir / "sounds" / str(guild_id) / f"{sound_id}.original.wav"
+
+    def next_clip_name(self, guild_id: int) -> str:
+        """"clip 1", "clip 2"…: one more than the highest number in use."""
+        rows = self.db.execute("SELECT name FROM sounds WHERE guild_id = ? AND name LIKE 'clip %'", (guild_id,))
+        numbers = [int(m[1]) for (name,) in rows if (m := re.fullmatch(r"clip (\d+)", name, re.IGNORECASE))]
+        return f"clip {max(numbers, default=0) + 1}"
 
     def reserve(self, guild_id: int, name: str, added_by: int) -> Sound:
         """Add a sound entry (duration filled in later by finish). Raises InvalidName if the name is taken."""
@@ -133,9 +157,23 @@ class Library:
         self.db.execute("DELETE FROM sounds WHERE guild_id = ? AND id = ?", (guild_id, sound_id))
         self.db.commit()
         self.sound_path(guild_id, sound_id).unlink(missing_ok=True)
+        self.original_path(guild_id, sound_id).unlink(missing_ok=True)
 
     def count_play(self, sound_id: int) -> None:
         self.db.execute("UPDATE sounds SET plays = plays + 1 WHERE id = ?", (sound_id,))
+        self.db.commit()
+
+    # --- people who don't want to be in clips (/privacy) ---
+
+    def left_out(self, guild_id: int) -> set[int]:
+        rows = self.db.execute("SELECT user_id FROM left_out WHERE guild_id = ?", (guild_id,))
+        return {r[0] for r in rows}
+
+    def set_left_out(self, guild_id: int, user_id: int, leave_out: bool) -> None:
+        if leave_out:
+            self.db.execute("INSERT OR IGNORE INTO left_out (guild_id, user_id) VALUES (?, ?)", (guild_id, user_id))
+        else:
+            self.db.execute("DELETE FROM left_out WHERE guild_id = ? AND user_id = ?", (guild_id, user_id))
         self.db.commit()
 
     # --- panels (messages holding play buttons) ---
@@ -152,6 +190,38 @@ class Library:
             "SELECT * FROM panels WHERE guild_id = ? ORDER BY channel_id, page", (guild_id,)
         ).fetchall()
         return [Panel(r["guild_id"], r["channel_id"], r["message_id"], r["page"]) for r in rows]
+
+    def is_panel_message(self, message_id: int) -> bool:
+        return self.db.execute("SELECT 1 FROM panels WHERE message_id = ?", (message_id,)).fetchone() is not None
+
+    # --- auto-join (on unless a server turns it off with /autojoin) ---
+
+    def auto_join(self, guild_id: int) -> bool:
+        return self.db.execute("SELECT 1 FROM auto_join_off WHERE guild_id = ?", (guild_id,)).fetchone() is None
+
+    def set_auto_join(self, guild_id: int, on: bool) -> None:
+        if on:
+            self.db.execute("DELETE FROM auto_join_off WHERE guild_id = ?", (guild_id,))
+        else:
+            self.db.execute("INSERT OR IGNORE INTO auto_join_off (guild_id) VALUES (?)", (guild_id,))
+        self.db.commit()
+
+    # --- soundboard channels Polly keeps tidy (only the soundboard below its start message) ---
+
+    def set_tidy(self, guild_id: int, channel_id: int, tidy: bool) -> None:
+        if tidy:
+            self.db.execute("INSERT OR IGNORE INTO tidy_channels (channel_id, guild_id) VALUES (?, ?)",
+                            (channel_id, guild_id))
+        else:
+            self.db.execute("DELETE FROM tidy_channels WHERE channel_id = ?", (channel_id,))
+        self.db.commit()
+
+    def is_tidy(self, channel_id: int) -> bool:
+        return self.db.execute("SELECT 1 FROM tidy_channels WHERE channel_id = ?", (channel_id,)).fetchone() is not None
+
+    def start_message(self, channel_id: int) -> int | None:
+        row = self.db.execute("SELECT message_id FROM panels WHERE channel_id = ? AND page = -1", (channel_id,)).fetchone()
+        return row[0] if row else None
 
     def remove_panel(self, message_id: int) -> None:
         self.db.execute("DELETE FROM panels WHERE message_id = ?", (message_id,))

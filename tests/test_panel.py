@@ -45,11 +45,17 @@ async def test_page_titles_show_letters():
 async def test_start_buttons_keep_fixed_ids():
     view = panel.StartView()
     ids = {b.custom_id for b in view.children}
-    assert ids == {panel.ADD_ID, panel.STOP_ID, panel.HELP_ID}
+    assert ids == {panel.CLIP_ID, panel.ADD_ID, panel.STOP_ID, panel.HELP_ID}
     assert view.is_persistent()
 
 
 async def test_add_sound_form_has_a_file_box():
     form = panel.AddSoundForm()
     assert isinstance(form.file.component, __import__("discord").ui.FileUpload)
-    assert len(panel.HELP_TEXT) <= 2000 and len(panel.START_TEXT) <= 2000
+    assert len(panel.HELP_TEXT) <= 2000 and len(panel.start_text(True)) <= 2000
+
+
+def test_start_message_says_always_on_and_explains_tidying():
+    assert "always on" in panel.start_text(False)
+    assert "disappears after a minute" in panel.start_text(True)
+    assert "disappears" not in panel.start_text(False)

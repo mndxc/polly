@@ -4,18 +4,31 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import shutil
 import tempfile
+import time
 from pathlib import Path
 
 import discord
 from discord import app_commands
+from discord.ext import voice_recv
 
-from . import activity, audio, panel, player
+from . import activity, audio, panel, player, recorder
 from .library import InvalidName, Library, Sound
 
 log = logging.getLogger(__name__)
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+CLIP_SECONDS = 30  # what 🎬 Clip that saves; /clip can ask for 5 to 60
+ALREADY_CLIPPED_SECONDS = 3  # two people pressing Clip that at once make one clip
+
+TIDY_AFTER_SECONDS = 60  # how long other messages stay below the soundboard before Polly removes them
+
+LISTENING_NOTICE = (
+    "🎙️ Polly is listening in this channel so you can clip funny moments. It only remembers the last "
+    "60 seconds, and nothing is saved unless someone presses **🎬 Clip that**. "
+    "Don't want to be in clips? Type `/privacy`."
+)
 
 
 class Polly(discord.Client):
@@ -26,6 +39,13 @@ class Polly(discord.Client):
         self.sync_commands = sync_commands
         self.tree = app_commands.CommandTree(self)
         self._panel_locks: dict[int, asyncio.Lock] = {}
+        self.buffers: dict[int, recorder.VoiceBuffer] = {}  # by server
+        self._clip_locks: dict[int, asyncio.Lock] = {}
+        self._last_clip: dict[int, tuple[float, str]] = {}  # server -> (when, clip name)
+        self._tasks: set[asyncio.Task] = set()
+        self._panels_refreshed = False
+        self._join_locks: dict[int, asyncio.Lock] = {}
+        self._tidy_warned: set[int] = set()  # servers already told (in the log) that Polly can't delete messages
         self.tree.on_error = self.on_command_error  # type: ignore[method-assign]
         add_commands(self)
 
@@ -35,8 +55,10 @@ class Polly(discord.Client):
         log.error("Command failed", exc_info=error)
         name = interaction.command.name if interaction.command else "?"
         activity.failed(interaction, f"/{name}", str(getattr(error, "original", error)))
-        if not interaction.response.is_done():
-            await interaction.response.send_message("Something went wrong.", ephemeral=True)
+        try:
+            await say(interaction, "Something went wrong.")
+        except discord.HTTPException:
+            pass
 
     async def setup_hook(self) -> None:
         self.add_dynamic_items(panel.PlayButton)
@@ -49,39 +71,138 @@ class Polly(discord.Client):
 
     async def on_ready(self) -> None:
         log.info("Logged in as %s in %d server(s)", self.user, len(self.guilds))
+        if not self._panels_refreshed:  # on_ready also runs after reconnects; once is enough
+            self._panels_refreshed = True
+            for guild in self.guilds:  # so new buttons and wording show up without running /panel again
+                try:
+                    await self.refresh_panels(guild)
+                except discord.HTTPException as e:
+                    log.warning("Couldn't update the soundboard in %s: %s", guild.name, e)
+                self._background(self.tidy_all(guild))
+        for guild in self.guilds:  # people may already be in voice when Polly starts
+            self._background(self.follow_people(guild))
+
+    # --- keeping the soundboard channel tidy ---
+
+    def _background(self, coro) -> None:
+        task = asyncio.create_task(coro)
+        self._tasks.add(task)  # keep a reference so it isn't cleaned up before it runs
+        task.add_done_callback(self._tasks.discard)
+
+    async def on_message(self, message: discord.Message) -> None:
+        if message.guild is None or not self.library.is_tidy(message.channel.id):
+            return
+        if self.user and message.author.id == self.user.id and message.type == discord.MessageType.default:
+            return  # Polly's own messages here are soundboard pages (it posts nothing else in this channel)
+        self._background(self._tidy_later(message))
+
+    async def _tidy_later(self, message: discord.Message) -> None:
+        await asyncio.sleep(TIDY_AFTER_SECONDS)
+        await self._tidy(message)
+
+    async def _tidy(self, message: discord.Message) -> None:
+        if self.library.is_panel_message(message.id) or message.pinned:
+            return
+        try:
+            await message.delete()
+        except discord.NotFound:
+            pass
+        except discord.Forbidden:
+            guild = message.guild
+            if guild and guild.id not in self._tidy_warned:
+                self._tidy_warned.add(guild.id)
+                log.warning("Can't tidy the soundboard channel in %s: give Polly the Manage Messages permission",
+                            guild.name)
+
+    async def tidy_all(self, guild: discord.Guild) -> None:
+        """Remove what was posted below the soundboard while Polly was off (never anything older)."""
+        for channel_id in {p.channel_id for p in self.library.panels(guild.id)}:
+            channel = guild.get_channel(channel_id)
+            start = self.library.start_message(channel_id)
+            if not self.library.is_tidy(channel_id) or start is None or not isinstance(channel, discord.TextChannel):
+                continue
+            try:
+                async for message in channel.history(limit=200, after=discord.Object(start)):
+                    await self._tidy(message)
+            except discord.HTTPException as e:
+                log.warning("Couldn't tidy #%s: %s", channel, e)
+
+    async def announce(self, channel, text: str, file: discord.File | None = None) -> bool:
+        """Tell the people in a voice call, in that voice channel's own chat. False if that didn't work."""
+        if channel is None:
+            return False
+        try:
+            await channel.send(text, **({"file": file} if file else {}))
+            return True
+        except (discord.HTTPException, AttributeError) as e:
+            log.info("Couldn't post in %s: %s", channel, e)
+            return False
+
+    async def on_interaction(self, interaction: discord.Interaction) -> None:
+        # Every button press and command that reaches Polly, so "nothing happened" can be told apart from "never arrived"
+        data = interaction.data or {}
+        what = data.get("custom_id") or (f"/{data['name']}" if "name" in data else interaction.type.name)
+        log.info("Received %s from %s", what, interaction.user)
 
     async def on_voice_state_update(self, member: discord.Member, before, after) -> None:
-        vc = member.guild.voice_client
-        if vc is not None and player.only_bots_left(vc.channel):
-            log.info("Everyone left %s; leaving too", vc.channel)
-            activity.polly(member.guild, f"left #{vc.channel} because everyone else left")
-            await vc.disconnect(force=False)
+        if self.user and member.id == self.user.id and after.channel is None:
+            buffer = self.buffers.pop(member.guild.id, None)
+            if buffer is not None:
+                buffer.stop()  # Polly left: forget what it heard
+            return
+        if before.channel == after.channel:
+            return  # muting, deafening, streaming…: nothing to do
+        await self.follow_people(member.guild)
+
+    async def follow_people(self, guild: discord.Guild) -> None:
+        """Leave a channel everyone has left; with auto-join on, join (or move to) where people are."""
+        lock = self._join_locks.setdefault(guild.id, asyncio.Lock())
+        async with lock:  # several people joining at once must not start several joins
+            vc = guild.voice_client
+            if vc is not None and player.only_bots_left(vc.channel):
+                log.info("Everyone left %s; leaving too", vc.channel)
+                activity.polly(guild, f"left #{vc.channel} because everyone else left")
+                await vc.disconnect(force=False)
+                vc = None
+            if not self.library.auto_join(guild.id) or (vc is not None and vc.is_connected()):
+                return
+            channel = player.busiest_channel(guild)
+            if channel is None:
+                return
+            try:
+                vc = await player.join_channel(channel)
+            except player.JoinError as e:
+                log.warning("Auto-join of %s failed: %s", channel, e)
+                return
+            activity.polly(guild, f"joined #{channel} by itself because people are there")
+            self.start_listening(vc)
 
     # --- playing ---
 
-    async def play_sound(self, interaction: discord.Interaction, sound: Sound, via: str) -> None:
+    async def play_sound(self, interaction: discord.Interaction, sound: Sound, via: str) -> bool:
+        """Play a sound for the person who asked. True if it's playing."""
         assert isinstance(interaction.user, discord.Member)
         action = f"play “{sound.name}” ({via})"
         path = self.library.sound_path(sound.guild_id, sound.id)
         if not path.exists():
             activity.failed(interaction, action, "sound file missing")
-            await interaction.response.send_message(f"The file for “{sound.name}” is missing.", ephemeral=True)
-            return
+            await say(interaction, f"The file for “{sound.name}” is missing.")
+            return False
+        await acknowledge(interaction)  # joining voice can take longer than the 3 s Discord waits for an answer
         try:
-            await player.play(interaction.user, path)
+            vc = await player.play(interaction.user, path)
         except player.PlayError as e:
             await refuse(interaction, action, str(e))
-            return
-        except (discord.ClientException, asyncio.TimeoutError) as e:
-            log.exception("Couldn't join voice")
+            return False
+        except player.JoinError as e:
             activity.failed(interaction, action, f"couldn't join voice: {e}")
-            await interaction.response.send_message(f"Couldn't join your voice channel: {e}", ephemeral=True)
-            return
+            await say(interaction, str(e))
+            return False
+        self.start_listening(vc)
         self.library.count_play(sound.id)
         channel = interaction.user.voice.channel if interaction.user.voice else None
         activity.record(interaction, f"{action} in #{channel}")
-        if not interaction.response.is_done():
-            await interaction.response.defer()  # buttons: acknowledge without posting anything
+        return True
 
     async def play_button_pressed(self, interaction: discord.Interaction, sound_id: int) -> None:
         sound = self.library.get(interaction.guild_id or 0, sound_id)
@@ -93,6 +214,163 @@ class Polly(discord.Client):
         except Exception as e:
             activity.failed(interaction, f"play “{sound.name}” (button)", str(e))
             raise
+
+    # --- listening and clipping ---
+
+    def start_listening(self, vc: discord.VoiceClient) -> bool:
+        """Keep the last 60 s of the channel's audio, if not doing so already. True if it just started."""
+        if not isinstance(vc, voice_recv.VoiceRecvClient):
+            return False
+        guild = vc.guild
+        if vc.is_listening():
+            if guild.id in self.buffers:
+                return False
+            vc.stop_listening()  # its buffer was dropped (Discord briefly reported Polly as gone): start over
+        buffer = self.buffers.setdefault(guild.id, recorder.VoiceBuffer())
+        buffer.leave_out(self.library.left_out(guild.id))
+        recorder.listen(vc, buffer)
+        activity.polly(guild, f"started listening in #{vc.channel}")
+        self._background(self.announce(vc.channel, LISTENING_NOTICE))
+        return True
+
+    async def _post_listening_notice(self, channel) -> None:
+        try:  # in the voice channel's own text chat, so the people in the call see it
+            await channel.send(LISTENING_NOTICE)
+        except (discord.HTTPException, AttributeError) as e:
+            log.info("Couldn't post the listening notice in %s: %s", channel, e)
+
+    async def clip(self, interaction: discord.Interaction, seconds: int, via: str) -> None:
+        """Save the last `seconds` of the call as a new sound."""
+        guild, member = interaction.guild, interaction.user
+        assert guild is not None and isinstance(member, discord.Member)
+        action = f"clip the last {seconds} s ({via})"
+        vc = guild.voice_client
+        if not (isinstance(vc, voice_recv.VoiceRecvClient) and vc.is_connected()):
+            await self.join(interaction, action)  # nothing heard yet, so nothing to clip
+            return
+        if self.start_listening(vc):  # in voice but had stopped listening (e.g. after an error)
+            await refuse(interaction, action, "I've only just started listening, so there's nothing to clip yet. "
+                                              "Press 🎬 Clip that again after the next funny moment.")
+            return
+        lock = self._clip_locks.setdefault(guild.id, asyncio.Lock())
+        last = self._last_clip.get(guild.id)
+        if lock.locked() or (last and time.monotonic() - last[0] < ALREADY_CLIPPED_SECONDS):
+            which = f"**{last[1]}**" if last and not lock.locked() else "that moment"
+            await refuse(interaction, action, f"Someone just clipped {which}.")
+            return
+        async with lock:
+            await self._make_clip(interaction, vc, seconds, action)
+        await self.refresh_panels(guild)
+
+    async def _make_clip(self, interaction: discord.Interaction, vc, seconds: int, action: str) -> None:
+        guild, member = interaction.guild, interaction.user
+        assert guild is not None
+        lib = self.library
+        buffer = self.buffers[guild.id]
+        end = time.monotonic()
+        heard_for = end - (buffer.listening_since or end)
+        start = end - min(seconds, heard_for)
+        streams = buffer.snapshot()
+        await interaction.response.defer(ephemeral=True, thinking=True)  # private: keeps the soundboard tidy
+        sound = lib.reserve(guild.id, lib.next_clip_name(guild.id), member.id)
+        with tempfile.TemporaryDirectory() as tmp:
+            preview = Path(tmp) / f"{sound.name}.mp3"
+            try:
+                duration = await asyncio.to_thread(
+                    make_clip, streams, start, end, lib.sound_path(guild.id, sound.id), preview
+                )
+            except audio.AudioError:
+                lib.delete(guild.id, sound.id)
+                message = f"Nobody said anything in the last {min(seconds, heard_for):.0f} seconds, so there's nothing to clip."
+                activity.refused(interaction, action, message)
+                await interaction.followup.send(message)
+                return
+            except Exception:
+                lib.delete(guild.id, sound.id)
+                log.exception("Clipping failed")
+                activity.failed(interaction, action, "see the error above")
+                await interaction.followup.send("Something went wrong making the clip.")
+                return
+            lib.finish(sound.id, duration)
+            self._last_clip[guild.id] = (time.monotonic(), sound.name)
+            c = buffer.counts
+            when = sorted(c.dave_failed_when)
+            failures = f"{c.dave_failed} DAVE failures" + (
+                f" (between {when[0]:.1f} and {when[-1]:.1f} s after Polly started listening)" if when else "")
+            log.info("Clip %r: %.1f s from %d stream(s); packets so far: %d kept, %s, %d unknown speaker",
+                     sound.name, duration, len(streams), c.kept, failures, c.unknown_speaker)
+            activity.record(interaction, f"{action} → “{sound.name}” ({duration:.1f} s) in #{vc.channel}")
+            note = "" if heard_for >= seconds else f" (Polly had only been listening for {heard_for:.0f} s)"
+            told_call = await self.announce(
+                vc.channel,
+                f"🎬 {member.mention} clipped the last {min(seconds, heard_for):.0f} seconds{note} → "
+                f"**{sound.name}** ({duration:.1f} s). Its button is on the soundboard.",
+                discord.File(preview),
+            )
+            tips = "Give it a name with `/rename`. Too long? `/trim` cuts seconds off the start or end."
+            if told_call:
+                await interaction.followup.send(f"🎬 Saved **{sound.name}** ({duration:.1f} s), posted in "
+                                                f"{vc.channel.mention}'s chat. {tips}", ephemeral=True)
+            else:
+                await interaction.followup.send(f"🎬 Saved **{sound.name}** ({duration:.1f} s). {tips}",
+                                                file=discord.File(preview), ephemeral=True)
+
+    async def join(self, interaction: discord.Interaction, action: str) -> None:
+        """Bring Polly into the member's voice channel and start listening."""
+        assert isinstance(interaction.user, discord.Member)
+        if interaction.user.voice is None or interaction.user.voice.channel is None:
+            await refuse(interaction, action, "Join a voice channel first, then try again.")
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)  # joining can take a while
+        try:
+            vc = await player.connect(interaction.user)
+        except player.PlayError:
+            await refuse(interaction, action, "Join a voice channel first, then try again.")
+            return
+        except player.JoinError as e:
+            activity.failed(interaction, action, f"couldn't join voice: {e}")
+            await say(interaction, str(e))
+            return
+        if self.start_listening(vc):
+            activity.record(interaction, f"{action}: joined #{vc.channel} and started listening")
+            await say(interaction, f"🎙️ I've joined **{vc.channel}** and started listening. From now on, "
+                                   f"**🎬 Clip that** saves the last {CLIP_SECONDS} seconds.")
+        else:
+            activity.record(interaction, f"{action}: already listening in #{vc.channel}")
+            await say(interaction, f"I'm already in **{vc.channel}** and listening.")
+
+    async def clip_pressed(self, interaction: discord.Interaction) -> None:
+        await self.clip(interaction, CLIP_SECONDS, via="button")
+
+    async def trim(self, interaction: discord.Interaction, sound: Sound, cut_start: float, cut_end: float) -> None:
+        """Cut seconds off a sound's start and end, always measured on its untrimmed version."""
+        lib = self.library
+        action = f"trim “{sound.name}” (cut {cut_start:g} s from the start, {cut_end:g} s from the end)"
+        current = lib.sound_path(sound.guild_id, sound.id)
+        original = lib.original_path(sound.guild_id, sound.id)
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            preview = Path(tmp) / f"{sound.name}.mp3"
+            try:
+                duration, whole = await asyncio.to_thread(trim_sound, current, original, cut_start, cut_end, preview)
+            except audio.AudioError as e:
+                activity.refused(interaction, action, str(e))
+                await interaction.followup.send(f"Couldn't trim **{sound.name}**: {e}", ephemeral=True)
+                return
+            except Exception:
+                log.exception("Trimming failed")
+                activity.failed(interaction, action, "see the error above")
+                await interaction.followup.send(f"Something went wrong trimming **{sound.name}**.", ephemeral=True)
+                return
+            lib.finish(sound.id, duration)
+            activity.record(interaction, f"{action} → {duration:.1f} s")
+            undone = cut_start == 0 and cut_end == 0
+            await interaction.followup.send(
+                (f"↩️ **{sound.name}** is back to its whole length ({whole:.1f} s)." if undone else
+                 f"✂️ Trimmed **{sound.name}**: now {duration:.1f} s (untrimmed it's {whole:.1f} s). "
+                 f"Listen below. Not right? Run `/trim` again: it always starts from the whole sound, "
+                 f"and `cut_start:0 cut_end:0` undoes it."),
+                file=discord.File(preview), ephemeral=True)
 
     # --- panels ---
 
@@ -112,9 +390,10 @@ class Polly(discord.Client):
                     continue
                 await self._update_channel(channel, existing, sound_pages)
 
-    async def post_panel(self, channel: discord.abc.Messageable, guild: discord.Guild) -> None:
+    async def post_panel(self, channel: discord.abc.Messageable, guild: discord.Guild, tidy: bool = True) -> None:
         """Post a fresh soundboard at the bottom of this channel, replacing any older one there."""
         lock = self._panel_locks.setdefault(guild.id, asyncio.Lock())
+        self.library.set_tidy(guild.id, channel.id, tidy)  # type: ignore[attr-defined]
         async with lock:
             for old in self.library.panels(guild.id):
                 if old.channel_id == channel.id:  # type: ignore[attr-defined]
@@ -123,7 +402,7 @@ class Polly(discord.Client):
                         await channel.get_partial_message(old.message_id).delete()  # type: ignore[attr-defined]
                     except discord.HTTPException:
                         pass
-            start = await channel.send(panel.START_TEXT, view=panel.StartView())
+            start = await channel.send(panel.start_text(tidy), view=panel.StartView())
             self.library.add_panel(guild.id, channel.id, start.id, panel.CONTROLS_PAGE)  # type: ignore[attr-defined]
             sound_pages = panel.pages(self.library.sounds(guild.id))
             await self._update_channel(channel, [], sound_pages, guild_id=guild.id)
@@ -132,8 +411,8 @@ class Polly(discord.Client):
         guild_id = guild_id or channel.guild.id
         for start in [p for p in existing if p.page == panel.CONTROLS_PAGE]:
             try:  # keep the start message's wording up to date
-                await channel.get_partial_message(start.message_id).edit(content=panel.START_TEXT,
-                                                                         view=panel.StartView())
+                await channel.get_partial_message(start.message_id).edit(
+                    content=panel.start_text(self.library.is_tidy(channel.id)), view=panel.StartView())
             except discord.NotFound:
                 self.library.remove_panel(start.message_id)
         existing = sorted((p for p in existing if p.page >= 0), key=lambda p: p.page)
@@ -188,7 +467,7 @@ class Polly(discord.Client):
             await refuse(interaction, action, f"{e} Try again with a different name.")
             return
         try:
-            await interaction.response.defer(thinking=True)
+            await interaction.response.defer(ephemeral=True, thinking=True)  # private: keeps the soundboard tidy
         except discord.HTTPException:
             lib.delete(interaction.guild.id, sound.id)  # don't leave a half-made sound blocking its name
             raise
@@ -212,15 +491,63 @@ class Polly(discord.Client):
             return
         lib.finish(sound.id, prepared.duration)
         activity.record(interaction, f"{action} → added “{sound.name}” ({prepared.duration:.1f} s)")
-        await interaction.followup.send(f"🔊 {interaction.user.mention} added **{sound.name}** "
-                                        f"({prepared.duration:.1f} s). Its button is on the soundboard.")
+        await interaction.followup.send(f"🔊 Added **{sound.name}** ({prepared.duration:.1f} s). "
+                                        f"Its button is on the soundboard.", ephemeral=True)
+        voice = getattr(interaction.user, "voice", None)
+        if voice and voice.channel:  # let the people in the call know
+            await self.announce(voice.channel, f"🔊 {interaction.user.mention} added **{sound.name}** to the soundboard.")
         await self.refresh_panels(interaction.guild)
+
+
+def make_clip(streams: list[list[recorder.Packet]], start: float, end: float, destination: Path,
+              preview: Path) -> float:
+    """Decode, mix, trim silence and level a clip; save it and an MP3 preview. Returns its length in seconds."""
+    samples = recorder.render(streams, start, end, discord.opus.Decoder)
+    trimmed = audio.trim_silence(samples)
+    if trimmed is None:
+        raise audio.AudioError("Nobody said anything.")
+    leveled, _ = audio.level(trimmed)
+    audio.write_wav(destination, leveled)
+    audio.write_mp3(preview, leveled)
+    return len(leveled) / audio.SAMPLE_RATE
+
+
+def trim_sound(current: Path, original: Path, cut_start: float, cut_end: float, preview: Path) -> tuple[float, float]:
+    """Trim from the untrimmed version (saved the first time). Returns (new length, untrimmed length)."""
+    if not original.exists():
+        shutil.copyfile(current, original)
+    whole = audio.decode(original)
+    kept = audio.cut(whole, cut_start, cut_end)
+    leveled, _ = audio.level(kept)
+    audio.write_wav(current, leveled)
+    audio.write_mp3(preview, leveled)
+    if cut_start == 0 and cut_end == 0:
+        original.unlink()  # back to whole: nothing to remember
+    return len(leveled) / audio.SAMPLE_RATE, len(whole) / audio.SAMPLE_RATE
 
 
 async def refuse(interaction: discord.Interaction, action: str, message: str) -> None:
     """Tell only this person why Polly won't do it, and note it in the activity log."""
     activity.refused(interaction, action, message)
-    await interaction.response.send_message(message, ephemeral=True)
+    await say(interaction, message)
+
+
+async def say(interaction: discord.Interaction, message: str) -> None:
+    """Answer only this person, whether or not Polly has already acknowledged the interaction."""
+    if interaction.response.is_done():
+        await interaction.followup.send(message, ephemeral=True)
+    else:
+        await interaction.response.send_message(message, ephemeral=True)
+
+
+async def acknowledge(interaction: discord.Interaction) -> None:
+    """Tell Discord Polly is on it. A button shows nothing; a slash command shows "thinking…" only to its sender."""
+    if interaction.response.is_done():
+        return
+    if interaction.type == discord.InteractionType.component:
+        await interaction.response.defer()
+    else:
+        await interaction.response.defer(ephemeral=True, thinking=True)
 
 
 def add_commands(bot: Polly) -> None:
@@ -256,17 +583,22 @@ def add_commands(bot: Polly) -> None:
         sound = await find_or_say(interaction, name, "play")
         if sound is None:
             return
-        await bot.play_sound(interaction, sound, via="/play")
-        if not interaction.response.is_done():
-            await interaction.response.send_message(f"▶️ {sound.name}", ephemeral=True)
+        if await bot.play_sound(interaction, sound, via="/play"):
+            await interaction.followup.send(f"▶️ {sound.name}", ephemeral=True)
 
     @tree.command(name="panel", description="Post the soundboard in this channel (replaces an older one here)")
     @app_commands.guild_only()
-    async def post_panel(interaction: discord.Interaction):
+    @app_commands.describe(keep_clean="Remove anything else posted below the soundboard after a minute (default: yes). "
+                                      "Say no if people chat in this channel.")
+    async def post_panel(interaction: discord.Interaction, keep_clean: bool = True):
         assert interaction.guild is not None and interaction.channel is not None
-        activity.record(interaction, f"/panel in #{interaction.channel}")
-        await interaction.response.send_message("Posting the soundboard. Tip: pin the first message so it's easy to find.", ephemeral=True)
-        await bot.post_panel(interaction.channel, interaction.guild)  # type: ignore[arg-type]
+        activity.record(interaction, f"/panel in #{interaction.channel}" + (" (kept clean)" if keep_clean else ""))
+        tidy_note = (" This channel is now kept clean: anything posted below the soundboard disappears after a "
+                     "minute (older messages are left alone). Polly needs the **Manage Messages** permission here "
+                     "to remove other people's messages. `/panel keep_clean:False` turns this off."
+                     if keep_clean else "")
+        await interaction.response.send_message("Posting the soundboard." + tidy_note, ephemeral=True)
+        await bot.post_panel(interaction.channel, interaction.guild, tidy=keep_clean)  # type: ignore[arg-type]
 
     @tree.command(description="List the sounds")
     @app_commands.guild_only()
@@ -294,7 +626,7 @@ def add_commands(bot: Polly) -> None:
             await refuse(interaction, action, str(e))
             return
         activity.record(interaction, action)
-        await interaction.response.send_message(f"Renamed **{sound.name}** to **{new_name}**.")
+        await interaction.response.send_message(f"Renamed **{sound.name}** to **{new_name}**.", ephemeral=True)
         await bot.refresh_panels(interaction.guild)  # type: ignore[arg-type]
 
     @tree.command(description="Delete a sound (the person who added it, or someone who can manage the server)")
@@ -312,8 +644,60 @@ def add_commands(bot: Polly) -> None:
             return
         lib.delete(sound.guild_id, sound.id)
         activity.record(interaction, action)
-        await interaction.response.send_message(f"🗑️ Deleted **{sound.name}**.")
+        await interaction.response.send_message(f"🗑️ Deleted **{sound.name}**.", ephemeral=True)
         await bot.refresh_panels(interaction.guild)  # type: ignore[arg-type]
+
+    @tree.command(description="Save the last few seconds of the voice call as a new sound")
+    @app_commands.guild_only()
+    @app_commands.describe(seconds=f"How many seconds to save (default {CLIP_SECONDS})")
+    async def clip(interaction: discord.Interaction, seconds: app_commands.Range[int, 5, 60] = CLIP_SECONDS):
+        await bot.clip(interaction, seconds, via="/clip")
+
+    @tree.command(description="Bring Polly into your voice channel, so you can clip funny moments")
+    @app_commands.guild_only()
+    async def join(interaction: discord.Interaction):
+        await bot.join(interaction, "/join")
+
+    @tree.command(description="Cut seconds off the start or end of a sound (always from the whole sound)")
+    @app_commands.guild_only()
+    @app_commands.autocomplete(name=sound_names)
+    @app_commands.describe(cut_start="Seconds to cut off the beginning", cut_end="Seconds to cut off the end")
+    async def trim(interaction: discord.Interaction, name: str, cut_start: app_commands.Range[float, 0, 60] = 0.0,
+                   cut_end: app_commands.Range[float, 0, 60] = 0.0):
+        sound = await find_or_say(interaction, name, "trim")
+        if sound is not None:
+            await bot.trim(interaction, sound, cut_start, cut_end)
+
+    @tree.command(description="Choose whether your voice can be in clips")
+    @app_commands.guild_only()
+    @app_commands.describe(clips="Leave you out of clips, or include you again")
+    @app_commands.choices(clips=[app_commands.Choice(name="Leave me out of clips", value="out"),
+                                 app_commands.Choice(name="Include me in clips", value="in")])
+    async def privacy(interaction: discord.Interaction, clips: app_commands.Choice[str]):
+        guild_id = interaction.guild_id or 0
+        leave_out = clips.value == "out"
+        lib.set_left_out(guild_id, interaction.user.id, leave_out)
+        if guild_id in bot.buffers:
+            bot.buffers[guild_id].leave_out(lib.left_out(guild_id))
+        activity.record(interaction, f"/privacy: {clips.name}")
+        await interaction.response.send_message(
+            "🔇 Done: your voice is left out of clips from now on, and what Polly heard from you is forgotten."
+            if leave_out else "🔊 Done: your voice can be in clips again.", ephemeral=True)
+
+    @tree.command(description="Should Polly join voice by itself when people are there?")
+    @app_commands.guild_only()
+    @app_commands.choices(setting=[app_commands.Choice(name="On: join whenever people are in voice", value="on"),
+                                   app_commands.Choice(name="Off: only join when someone plays a sound or clips",
+                                                       value="off")])
+    async def autojoin(interaction: discord.Interaction, setting: app_commands.Choice[str]):
+        guild_id = interaction.guild_id or 0
+        lib.set_auto_join(guild_id, setting.value == "on")
+        activity.record(interaction, f"/autojoin {setting.value}")
+        await interaction.response.send_message(
+            "✅ Polly will join voice by itself whenever people are there." if setting.value == "on" else
+            "✅ Polly will only join when someone plays a sound or presses 🎬 Clip that.", ephemeral=True)
+        if setting.value == "on":
+            await bot.follow_people(interaction.guild)  # type: ignore[arg-type]
 
     @tree.command(description="Stop the sound that's playing")
     @app_commands.guild_only()
@@ -327,4 +711,7 @@ def add_commands(bot: Polly) -> None:
     async def leave(interaction: discord.Interaction):
         left = await player.leave(interaction.guild)  # type: ignore[arg-type]
         activity.record(interaction, "/leave" + ("" if left else " (wasn't in voice)"))
-        await interaction.response.send_message("👋 Left." if left else "I'm not in a voice channel.", ephemeral=True)
+        back = (" I'll come back by myself the next time someone joins voice (`/autojoin` turns that off)."
+                if lib.auto_join(interaction.guild_id or 0) else "")
+        await interaction.response.send_message(("👋 Left." + back) if left else "I'm not in a voice channel.",
+                                                ephemeral=True)

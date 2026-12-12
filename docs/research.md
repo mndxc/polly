@@ -7,6 +7,7 @@
   - **Python:** Gameyplum says py-cord's receive can't decrypt. Meezuki/discord-voice-clipper uses discord.py + `discord-ext-voice-recv`. [voice-recv-dave](https://github.com/omarthailand2231/voice-recv-dave) is a third-party add-on for DAVE receive.
   - **Rust (songbird):** DAVE added in v0.6.0 (Apr 2026). Receive bugs are still open: [#310 stalls](https://github.com/serenity-rs/songbird/issues/310), [#323 stutter](https://github.com/serenity-rs/songbird/pull/323).
 - **Conclusion:** prove recording works in our server before building anything else (roadmap milestone 1).
+- **Update (2026-12-11, tested in Polly Lab):** Python receive works with discord.py 2.7.1 + **davey 0.1.7** + the official `discord-ext-voice-recv` 0.5.2a179. The add-on doesn't decrypt DAVE itself, so Polly does it with discord.py's own DAVE session, and strips RTP padding first (see `status.md`). **davey 0.2.0 must not be used with discord.py 2.7.1** ([discord.py #10557](https://github.com/Rapptz/discord.py/issues/10557); fix pending in [PR #10548](https://github.com/Rapptz/discord.py/pull/10548)).
 
 ## Existing bots
 | Project | What it does | Status / notes |
