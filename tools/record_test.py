@@ -46,6 +46,9 @@ class Counts:
         self.dave_ok = 0
         self.dave_failed = 0
         self.dave_failed_examples: list[str] = []
+        self.unencrypted = 0  # packets that came without DAVE encryption: used as plain audio
+        self.unencrypted_examples: list[str] = []
+        self.unencrypted_times: list[float] = []
         self.unknown_speaker = 0
         self.opus_errors = 0
         self.reorder_lost = 0  # packets the add-on threw away while putting late packets back in order
@@ -62,6 +65,7 @@ def add_dave_decryption(vc: voice_recv.VoiceRecvClient, counts: Counts) -> None:
 
     decryptor = vc._reader.decryptor  # type: ignore[union-attr]
     transport_decrypt = decryptor.decrypt_rtp
+    start = time.monotonic()
 
     def decrypt_rtp(packet):
         data = transport_decrypt(packet)
@@ -77,6 +81,16 @@ def add_dave_decryption(vc: voice_recv.VoiceRecvClient, counts: Counts) -> None:
             counts.dave_ok += 1
             return out
         except Exception as e:
+            if "UnencryptedWhenPassthroughDisabled" in str(e):
+                # Not DAVE-encrypted. Keep it as plain audio and note what it looked like.
+                counts.unencrypted += 1
+                counts.unencrypted_times.append(time.monotonic() - start)
+                if len(counts.unencrypted_examples) < 4:
+                    counts.unencrypted_examples.append(
+                        f"{len(data)} bytes, starts {data[:3].hex(' ')}, ends {data[-6:].hex(' ')}, "
+                        f"RTP padding flag={getattr(packet, 'padding', '?')}"
+                    )
+                return data
             counts.dave_failed += 1
             if len(counts.dave_failed_examples) < 3:
                 counts.dave_failed_examples.append(repr(e))
@@ -208,11 +222,21 @@ def report(recorder: Recorder, counts: Counts, files: list[Path], folder: Path) 
         print("❌ No audio came in at all. Were you unmuted and talking?")
     for user_id, n in counts.packets.items():
         print(f"• {recorder.names[user_id]}: {n} audio packets ({n * 0.02:.0f} s of sound)")
-    total = counts.dave_ok + counts.dave_failed
+    total = counts.dave_ok + counts.dave_failed + counts.unencrypted
     if total:
         print(f"• Encryption (DAVE): {counts.dave_ok} decrypted, {counts.dave_failed} failed")
     for example in counts.dave_failed_examples:
         print(f"    e.g. {example}")
+    if counts.unencrypted:
+        times = counts.unencrypted_times
+        buckets = defaultdict(int)
+        for t in times:
+            buckets[int(t // 10) * 10] += 1
+        when = ", ".join(f"{b}–{b + 10} s: {n}" for b, n in sorted(buckets.items()))
+        print(f"• Came WITHOUT DAVE encryption (kept as plain audio): {counts.unencrypted}")
+        print(f"    when: {when}")
+        for example in counts.unencrypted_examples:
+            print(f"    e.g. {example}")
     if counts.unknown_speaker:
         print(f"• {counts.unknown_speaker} packets arrived before Discord said who was talking (normal if a few)")
     received = sum(counts.packets.values())
