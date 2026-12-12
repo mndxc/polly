@@ -17,10 +17,23 @@ Use your own **test bot** in your own test server, never the real Polly.
 
 Slash commands can take a minute to show up in Discord the first time.
 
+## Polly is always on
+The real Polly runs all the time on the owner's Mac (decision 0011). It starts when the Mac logs in, restarts itself if it crashes, keeps the Mac awake, and **joins your voice channel by itself** when you do. Nobody needs to type anything. It's offline only when the Mac is off, asleep with the lid closed, or logged out.
+
+It runs from a separate copy of the code, `polly-live` (next to this folder), that stays on `main`, with its own bot (**Polly**, not Polly Test), its own `.env` and its own `data/`. Control it with `tools/live.py` (macOS):
+
+| Command | What it does |
+|---|---|
+| `python tools/live.py setup` | Make the `polly-live` copy (once). Then put the real Polly bot's token in `polly-live/.env` |
+| `python tools/live.py start` | Start it, and from now on at every login |
+| `python tools/live.py update` | Get the latest `main` and restart: do this after merging a pull request |
+| `python tools/live.py status` | Is it running, which version, and the last lines of its log |
+| `python tools/live.py log` / `restart` / `stop` | More of the log, restart, or stop it (and don't start at login) |
+
 ## Using Polly
 **New to Polly? Read [How to use Polly](docs/how-to-use-polly.md).** It's written for people who don't code.
 
-Type `/panel` once in a channel to post the soundboard, then pin the first message. That message has three steps and the buttons for everything else, so day-to-day use needs no typing:
+Make a channel just for the soundboard (for example `#soundboard`) and type `/panel` there once. Polly keeps that channel tidy: anything posted below the soundboard disappears after a minute, so the buttons are always right there. Give Polly the **Manage Messages** permission in that channel so it can remove other people's messages. `/panel keep_clean:False` turns tidying off for a channel people also chat in. That message has three steps and the buttons for everything else, so day-to-day use needs no typing:
 - **🎬 Clip that** saves the last 30 seconds of the voice call as a new sound (*clip 1*, *clip 2*…), with quiet bits at the start and end cut off. Polly posts it with a preview you can listen to.
 - **Sound buttons** play the sound in your voice channel. They're in A to Z order, 25 per message.
 - **➕ Add a sound** opens a form: pick a file, type a name, submit.
@@ -33,7 +46,8 @@ Type `/panel` once in a channel to post the soundboard, then pin the first messa
 | `/panel` | Post the soundboard in this channel. It replaces an older one in the same channel, and updates by itself |
 | `/upload file [name]` | Add a sound (mp3, wav, ogg, flac, m4a…, up to 60 s), same as the **➕ Add a sound** button. Polly evens out its volume |
 | `/play name` | Play a sound by name |
-| `/join` | Bring Polly into your voice channel so it starts listening (playing a sound or pressing 🎬 Clip that also does) |
+| `/join` | Bring Polly into your voice channel (it normally joins by itself) |
+| `/autojoin on/off` | Whether Polly joins voice by itself when people are there (on by default) |
 | `/clip [seconds]` | Same as **🎬 Clip that**, with a different length (5 to 60 s) |
 | `/trim name [cut_start] [cut_end]` | Cut seconds off a sound's start or end. Always measured on the whole, untrimmed sound, so you can retry; `0` and `0` undoes it |
 | `/privacy` | Leave your voice out of clips (or include it again). What Polly already heard from you is forgotten |
@@ -46,7 +60,7 @@ Type `/panel` once in a channel to post the soundboard, then pin the first messa
 
 Sounds and the sound list are kept in the `data/` folder, which is never committed.
 
-**Listening:** while Polly is in a voice channel it keeps the last 60 seconds of everyone's audio in memory only (decision 0003), and posts a notice in the voice channel's chat when it starts. Nothing is written to disk unless someone clips. When Polly leaves, it forgets what it heard.
+**Listening:** Polly joins voice by itself (`/autojoin` turns that off). While it's in a voice channel it keeps the last 60 seconds of everyone's audio in memory only (decision 0003), and posts a notice in the voice channel's chat when it starts. Nothing is written to disk unless someone clips. When Polly leaves, it forgets what it heard.
 
 **Activity log:** every action someone takes with Polly (uploads, plays and whether they came from a button or `/play`, renames, deletes, and anything Polly refused and why) is written as one line to the console and to `data/activity.log`. It's never committed, because it names the people using Polly.
 
