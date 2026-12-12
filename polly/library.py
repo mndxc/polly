@@ -73,6 +73,9 @@ class Library:
             CREATE TABLE IF NOT EXISTS auto_join_off (
                 guild_id INTEGER PRIMARY KEY
             );
+            CREATE TABLE IF NOT EXISTS voice_trigger_off (
+                guild_id INTEGER PRIMARY KEY
+            );
             CREATE TABLE IF NOT EXISTS tidy_channels (
                 channel_id INTEGER PRIMARY KEY,
                 guild_id INTEGER NOT NULL
@@ -204,6 +207,18 @@ class Library:
             self.db.execute("DELETE FROM auto_join_off WHERE guild_id = ?", (guild_id,))
         else:
             self.db.execute("INSERT OR IGNORE INTO auto_join_off (guild_id) VALUES (?)", (guild_id,))
+        self.db.commit()
+
+    # --- "Polly, clip that" (on unless a server turns it off with /voiceclip) ---
+
+    def voice_trigger(self, guild_id: int) -> bool:
+        return self.db.execute("SELECT 1 FROM voice_trigger_off WHERE guild_id = ?", (guild_id,)).fetchone() is None
+
+    def set_voice_trigger(self, guild_id: int, on: bool) -> None:
+        if on:
+            self.db.execute("DELETE FROM voice_trigger_off WHERE guild_id = ?", (guild_id,))
+        else:
+            self.db.execute("INSERT OR IGNORE INTO voice_trigger_off (guild_id) VALUES (?)", (guild_id,))
         self.db.commit()
 
     # --- soundboard channels Polly keeps tidy (only the soundboard below its start message) ---

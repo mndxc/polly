@@ -111,6 +111,21 @@ class VoiceBuffer:
                 del self._streams[ssrc]
             return [list(stream.packets) for stream in self._streams.values()]
 
+    def recent(self, since: float) -> dict[int, list[list[Packet]]]:
+        """Packets that arrived after `since`, by person (a list of audio streams each), for listening for "clip that"."""
+        with self._lock:
+            by_user: dict[int, list[list[Packet]]] = {}
+            for stream in self._streams.values():
+                newer: list[Packet] = []
+                for p in reversed(stream.packets):  # newest first, stop at the first old one
+                    if p.arrival <= since:
+                        break
+                    newer.append(p)
+                if newer:
+                    newer.reverse()
+                    by_user.setdefault(stream.user_id, []).append(newer)
+            return by_user
+
 
 class Decoder(Protocol):
     def decode(self, data: bytes | None, *, fec: bool = False) -> bytes: ...

@@ -1,6 +1,6 @@
 # How to use Polly
 
-Polly is a soundboard for our Discord voice calls. You press a button and everyone in the call hears the sound. When something funny happens, press **🎬 Clip that** and the last 30 seconds become a new sound.
+Polly is a soundboard for our Discord voice calls. You press a button and everyone in the call hears the sound. When something funny happens, say **“Polly, clip that”** (or press **🎬 Clip that**) and the last 30 seconds become a new sound.
 
 You don't need to install anything or type any commands. **Polly is always on** and joins your voice channel by itself when you do. Everything is a button in the **soundboard channel**, and Polly keeps that channel tidy so the buttons are always at the bottom.
 
@@ -20,13 +20,14 @@ If you press another sound while one is playing, the new one replaces the old on
 ## Clip a funny moment
 
 1. Polly is already in your voice channel: it joins by itself when you do.
-2. When something funny happens, press **🎬 Clip that**.
+2. When something funny happens, just say **“Polly, clip that”**. (Plain “clip that” works too.) Or press **🎬 Clip that** on the soundboard.
 3. A moment later Polly posts the clip, for example *clip 3*, in the voice channel's chat, with a little player so you can listen to it first. Its button is on the soundboard too.
 4. **Give it a good name:** type `/rename`, pick *clip 3*, and type the new name.
 5. **Too long?** Type `/trim`, pick the sound, and say how many seconds to cut off the start (`cut_start`) and the end (`cut_end`). Polly shows you the result. If it's wrong, just run `/trim` again with different numbers: it always starts from the whole clip. `0` and `0` puts it back.
 
 Good to know:
-- While you're in voice, Polly is listening, but it only remembers the **last 60 seconds**, in memory. Nothing is saved unless someone presses Clip that, and it forgets everything when it leaves.
+- While you're in voice, Polly is listening, but it only remembers the **last 60 seconds**, in memory. Nothing is saved unless someone clips, and it forgets everything when it leaves.
+- To hear “clip that”, Polly turns what you say into text **on its own computer** (nothing is sent to an outside company), checks it for the phrase, and throws the text away straight away.
 - **Don't want your voice in clips?** Type `/privacy` and choose *Leave me out of clips*.
 - Sounds Polly plays itself aren't in clips, only people's voices.
 
@@ -67,4 +68,5 @@ Forgot something? Press **❓ How to use** on the soundboard for a short version
 - Make a channel just for the soundboard, for example `#soundboard`, and type `/panel` there once. Give Polly the **Manage Messages** permission in that channel so it can keep it tidy.
 - Running `/panel` again replaces the old soundboard in that channel, so it's safe to redo.
 - `/autojoin off` stops Polly joining voice by itself; `/autojoin on` turns it back on.
+- `/voiceclip off` stops “clip that” from making clips (the button still works); `/voiceclip on` turns it back on.
 - Extra commands for tidying up: `/rename`, `/trim`, `/delete`, `/sounds`, `/leave`. `/clip seconds:60` saves a longer clip. Type `/help` any time for the short guide.
