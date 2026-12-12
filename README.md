@@ -2,7 +2,33 @@
 
 A Discord bot for three friends' gaming sessions. Polly sits in your voice channel, keeps the last 60 seconds of conversation in memory, and saves a clip when someone says **"Polly, clip that."** Clips and imported sounds become a big soundboard you play back into the call with buttons.
 
-**Status:** planning. No code yet. See [docs/roadmap.md](docs/roadmap.md).
+**Status:** milestone 2, soundboard basics: upload sounds and play them with buttons. See [docs/roadmap.md](docs/roadmap.md).
+
+## Running Polly on your computer
+Use your own **test bot** in your own test server, never the real Polly.
+
+1. Install **Python 3.12**. macOS also needs the opus audio library: `brew install opus` (Windows doesn't).
+2. In this folder, make a virtual environment and install the packages:
+   - macOS: `python3.12 -m venv .venv` then `.venv/bin/python -m pip install -r requirements-dev.txt`
+   - Windows: `py -3.12 -m venv .venv` then `.venv\Scripts\python -m pip install -r requirements-dev.txt`
+3. Copy `.env.example` to `.env` and put your test bot's token in it.
+4. Start Polly: `.venv/bin/python -m polly` (Windows: `.venv\Scripts\python -m polly`). Stop it with Ctrl+C.
+5. Run the tests: `.venv/bin/python -m pytest` (Windows: `.venv\Scripts\python -m pytest`).
+
+Slash commands can take a minute to show up in Discord the first time.
+
+## Commands
+| Command | What it does |
+|---|---|
+| `/upload file [name]` | Add a sound (mp3, wav, ogg, flac, m4a…, up to 60 s). Polly evens out its volume |
+| `/panel` | Post a button panel in this channel. Press a button and Polly plays it in your voice channel. Panels update by themselves |
+| `/play name` | Play a sound by name |
+| `/sounds` | List the sounds |
+| `/rename name new_name` | Rename a sound |
+| `/delete name` | Delete a sound (whoever added it, or someone who can manage the server) |
+| `/stop`, `/leave` | Stop the sound, or make Polly leave voice. It also leaves when everyone else has gone |
+
+Sounds and the sound list are kept in the `data/` folder, which is never committed.
 
 - **Latest progress and next steps: [docs/status.md](docs/status.md)**
 - Decisions so far: [docs/decisions/](docs/decisions/)

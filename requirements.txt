@@ -1,0 +1,11 @@
+# Polly's Python packages. Install with: python -m pip install -r requirements.txt
+discord.py[voice]==2.7.1
+# davey 0.2 breaks discord.py 2.7.1's voice encryption (discord.py issue #10557).
+# Keep 0.1.x until a discord.py release includes the fix (discord.py PR #10548).
+davey==0.1.7
+# Decodes uploaded sounds in any common format; includes its own FFmpeg, nothing else to install.
+av==19.0.2
+# Measures perceived loudness (EBU R128) so every sound plays at the same volume.
+pyloudnorm==0.2.0
+numpy>=2.0
+python-dotenv>=1.0

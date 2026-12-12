@@ -1,0 +1,78 @@
+import pytest
+
+from polly.library import MAX_NAME_LENGTH, InvalidName, Library
+
+
+@pytest.fixture
+def lib(tmp_path):
+    library = Library(tmp_path)
+    yield library
+    library.close()
+
+
+def add(lib, name, guild=1, user=10, duration=1.0):
+    sound = lib.reserve(guild, name, user)
+    lib.sound_path(guild, sound.id).parent.mkdir(parents=True, exist_ok=True)
+    lib.sound_path(guild, sound.id).write_bytes(b"x")
+    lib.finish(sound.id, duration)
+    return sound
+
+
+def test_add_list_find(lib):
+    add(lib, "bruh")
+    add(lib, "yo yo yo")
+    assert [s.name for s in lib.sounds(1)] == ["bruh", "yo yo yo"]
+    assert lib.find(1, "BRUH").name == "bruh"  # names match ignoring case
+    assert lib.sounds(2) == []  # other servers don't see them
+
+
+def test_names_are_unique_per_server_ignoring_case(lib):
+    add(lib, "Bruh")
+    with pytest.raises(InvalidName):
+        lib.reserve(1, "bruh", 10)
+    add(lib, "bruh", guild=2)  # fine in another server
+
+
+def test_names_are_tidied_and_checked(lib):
+    assert add(lib, "  big   bruh \n").name == "big bruh"
+    with pytest.raises(InvalidName):
+        lib.reserve(1, "   ", 10)
+    with pytest.raises(InvalidName):
+        lib.reserve(1, "x" * (MAX_NAME_LENGTH + 1), 10)
+
+
+def test_unfinished_uploads_are_hidden_then_cleaned_up(tmp_path):
+    lib = Library(tmp_path)
+    lib.reserve(1, "half", 10)
+    assert lib.sounds(1) == [] and lib.find(1, "half") is None
+    lib.close()
+    lib = Library(tmp_path)  # restart
+    lib.reserve(1, "half", 10)  # the name is free again
+    lib.close()
+
+
+def test_rename_and_delete(lib):
+    s = add(lib, "old")
+    add(lib, "taken")
+    with pytest.raises(InvalidName):
+        lib.rename(1, s.id, "TAKEN")
+    assert lib.rename(1, s.id, "new") == "new"
+    path = lib.sound_path(1, s.id)
+    lib.delete(1, s.id)
+    assert lib.find(1, "new") is None and not path.exists()
+
+
+def test_play_count(lib):
+    s = add(lib, "bruh")
+    lib.count_play(s.id)
+    lib.count_play(s.id)
+    assert lib.get(1, s.id).plays == 2
+
+
+def test_panels(lib):
+    lib.add_panel(1, 100, 1000, 0)
+    lib.add_panel(1, 100, 1001, 1)
+    lib.add_panel(2, 200, 2000, 0)
+    assert [p.message_id for p in lib.panels(1)] == [1000, 1001]
+    lib.remove_panel(1000)
+    assert [p.message_id for p in lib.panels(1)] == [1001]
