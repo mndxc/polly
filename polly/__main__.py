@@ -23,6 +23,8 @@ def main() -> None:
     data_dir = Path(os.getenv("POLLY_DATA_DIR") or ROOT / "data")
     sync = os.getenv("POLLY_SYNC_COMMANDS", "on").lower() not in ("off", "0", "false", "no")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    # The voice add-on mentions every timing report Discord sends (once a second): harmless, hide it
+    logging.getLogger("discord.ext.voice_recv.reader").setLevel(logging.WARNING)
     activity.log_to_file(data_dir)
     load_opus()
     library = Library(data_dir)

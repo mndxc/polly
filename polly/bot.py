@@ -212,8 +212,11 @@ class Polly(discord.Client):
             lib.finish(sound.id, duration)
             self._last_clip[guild.id] = (time.monotonic(), sound.name)
             c = buffer.counts
-            log.info("Clip %r: %.1f s from %d stream(s); packets so far: %d kept, %d DAVE failures, "
-                     "%d unknown speaker", sound.name, duration, len(streams), c.kept, c.dave_failed, c.unknown_speaker)
+            when = sorted(c.dave_failed_when)
+            failures = f"{c.dave_failed} DAVE failures" + (
+                f" (between {when[0]:.1f} and {when[-1]:.1f} s after Polly started listening)" if when else "")
+            log.info("Clip %r: %.1f s from %d stream(s); packets so far: %d kept, %s, %d unknown speaker",
+                     sound.name, duration, len(streams), c.kept, failures, c.unknown_speaker)
             activity.record(interaction, f"{action} → “{sound.name}” ({duration:.1f} s) in #{vc.channel}")
             note = "" if heard_for >= seconds else f" (Polly had only been listening for {heard_for:.0f} s)"
             await interaction.followup.send(

@@ -47,6 +47,7 @@ class Counts:
     unknown_speaker: int = 0  # arrived before Discord told us who it was
     left_out: int = 0  # from someone who used /privacy to leave themselves out
     dave_failed: int = 0
+    dave_failed_when: list[float] = field(default_factory=list)  # seconds after listening started (first 200)
     padding_removed: int = 0
 
 
@@ -72,6 +73,7 @@ class VoiceBuffer:
         with self._lock:
             self._streams.clear()
             self.listening_since = self.clock()
+            self.counts = Counts()
 
     def stop(self) -> None:
         """Forget everything (Polly left the voice channel)."""
@@ -234,6 +236,8 @@ def _receive(vc, buffer: VoiceBuffer, packet) -> None:
                 data = session.decrypt(user_id, davey.MediaType.audio, data)
             except Exception as e:
                 buffer.counts.dave_failed += 1
+                if len(buffer.counts.dave_failed_when) < 200 and buffer.listening_since is not None:
+                    buffer.counts.dave_failed_when.append(time.monotonic() - buffer.listening_since)
                 log.debug("DAVE couldn't decrypt a packet from %s: %s", user_id, e)
                 return
         buffer.add(packet.ssrc, user_id, Packet(time.monotonic(), packet.sequence, packet.timestamp, bytes(data)))
