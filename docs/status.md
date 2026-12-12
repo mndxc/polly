@@ -44,10 +44,13 @@ Newest first. Update this at the end of each work session so the other developer
 - Accuracy on these mixed clips was similar for all models; bigger ones mostly got punctuation and short words right. Not tested: whether they fix "clip" being heard as "flip".
 - The graphics-chip option only works on a Mac, not on the collaborator's Windows PC or a typical cheap cloud server. One option for the always-on Mac: keep the bot in Docker but run only the Whisper helper directly on the Mac. To decide at milestone 3/4.
 
+**Re-check (owner):** the end of the clip is no longer cut, and two people can make overlapping clips. Both pass.
+
+**Language chosen: Python** (decision 0009). Note: the recording test used JavaScript for the voice part, so recording in Python through DAVE is still unproven.
+
 **Next**
-- Quick check that the end of the clip is no longer cut, and that two people can make overlapping clips.
-- Choose the programming language (milestone 1, step 5): JavaScript looks likely, since discord.js voice receive is now proven. Ask the collaborator, then write decision 0009.
-- Choose the programming language (milestone 1, step 5).
+- Milestone 1 last step: a tiny Python bot (discord.py + voice-recv add-on) joins Polly Lab and saves clean audio of two people. If it can't, use the fallback in decision 0009.
+- Tell the collaborator about decision 0009.
 
 ## 2026-12-11: Milestone 0 mostly done, milestone 1 ready to test (owner)
 **Done**
