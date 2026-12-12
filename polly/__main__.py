@@ -7,6 +7,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from . import activity
 from .bot import Polly
 from .library import Library
 from .voice import load_opus
@@ -22,6 +23,7 @@ def main() -> None:
     data_dir = Path(os.getenv("POLLY_DATA_DIR") or ROOT / "data")
     sync = os.getenv("POLLY_SYNC_COMMANDS", "on").lower() not in ("off", "0", "false", "no")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    activity.log_to_file(data_dir)
     load_opus()
     library = Library(data_dir)
     try:

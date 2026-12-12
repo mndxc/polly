@@ -10,7 +10,7 @@ from pathlib import Path
 import discord
 from discord import app_commands
 
-from . import audio, panel, player
+from . import activity, audio, panel, player
 from .library import InvalidName, Library, Sound
 
 log = logging.getLogger(__name__)
@@ -33,6 +33,8 @@ class Polly(discord.Client):
         if isinstance(error, app_commands.CommandNotFound):
             return  # another program using the same bot token (the test clip bot) handles it
         log.error("Command failed", exc_info=error)
+        name = interaction.command.name if interaction.command else "?"
+        activity.failed(interaction, f"/{name}", str(getattr(error, "original", error)))
         if not interaction.response.is_done():
             await interaction.response.send_message("Something went wrong.", ephemeral=True)
 
@@ -51,35 +53,45 @@ class Polly(discord.Client):
         vc = member.guild.voice_client
         if vc is not None and player.only_bots_left(vc.channel):
             log.info("Everyone left %s; leaving too", vc.channel)
+            activity.polly(member.guild, f"left #{vc.channel} because everyone else left")
             await vc.disconnect(force=False)
 
     # --- playing ---
 
-    async def play_sound(self, interaction: discord.Interaction, sound: Sound) -> None:
+    async def play_sound(self, interaction: discord.Interaction, sound: Sound, via: str) -> None:
         assert isinstance(interaction.user, discord.Member)
+        action = f"play “{sound.name}” ({via})"
         path = self.library.sound_path(sound.guild_id, sound.id)
         if not path.exists():
+            activity.failed(interaction, action, "sound file missing")
             await interaction.response.send_message(f"The file for “{sound.name}” is missing.", ephemeral=True)
             return
         try:
             await player.play(interaction.user, path)
         except player.PlayError as e:
-            await interaction.response.send_message(str(e), ephemeral=True)
+            await refuse(interaction, action, str(e))
             return
         except (discord.ClientException, asyncio.TimeoutError) as e:
             log.exception("Couldn't join voice")
+            activity.failed(interaction, action, f"couldn't join voice: {e}")
             await interaction.response.send_message(f"Couldn't join your voice channel: {e}", ephemeral=True)
             return
         self.library.count_play(sound.id)
+        channel = interaction.user.voice.channel if interaction.user.voice else None
+        activity.record(interaction, f"{action} in #{channel}")
         if not interaction.response.is_done():
             await interaction.response.defer()  # buttons: acknowledge without posting anything
 
     async def play_button_pressed(self, interaction: discord.Interaction, sound_id: int) -> None:
         sound = self.library.get(interaction.guild_id or 0, sound_id)
         if sound is None:
-            await interaction.response.send_message("That sound was deleted.", ephemeral=True)
+            await refuse(interaction, f"play sound #{sound_id} (button)", "That sound was deleted.")
             return
-        await self.play_sound(interaction, sound)
+        try:
+            await self.play_sound(interaction, sound, via="button")
+        except Exception as e:
+            activity.failed(interaction, f"play “{sound.name}” (button)", str(e))
+            raise
 
     # --- panels ---
 
@@ -124,6 +136,12 @@ class Polly(discord.Client):
                 pass
 
 
+async def refuse(interaction: discord.Interaction, action: str, message: str) -> None:
+    """Tell only this person why Polly won't do it, and note it in the activity log."""
+    activity.refused(interaction, action, message)
+    await interaction.response.send_message(message, ephemeral=True)
+
+
 def add_commands(bot: Polly) -> None:
     tree = bot.tree
     lib = bot.library
@@ -133,10 +151,10 @@ def add_commands(bot: Polly) -> None:
         names = [s.name for s in lib.sounds(interaction.guild_id or 0) if current in s.name.lower()]
         return [app_commands.Choice(name=n, value=n) for n in names[:25]]
 
-    async def find_or_say(interaction: discord.Interaction, name: str) -> Sound | None:
+    async def find_or_say(interaction: discord.Interaction, name: str, action: str) -> Sound | None:
         sound = lib.find(interaction.guild_id or 0, name)
         if sound is None:
-            await interaction.response.send_message(f"No sound called “{name}”. `/sounds` lists them.", ephemeral=True)
+            await refuse(interaction, f"{action} “{name}”", f"No sound called “{name}”. `/sounds` lists them.")
         return sound
 
     @tree.command(description="Add a sound to the soundboard")
@@ -145,14 +163,15 @@ def add_commands(bot: Polly) -> None:
                            name="The button label (default: the file name)")
     async def upload(interaction: discord.Interaction, file: discord.Attachment, name: str | None = None):
         assert interaction.guild is not None
+        action = f"upload “{file.filename}” ({file.size / 1_000_000:.1f} MB)"
         if file.size > MAX_UPLOAD_BYTES:
-            await interaction.response.send_message("That file is too big (25 MB at most).", ephemeral=True)
+            await refuse(interaction, action, "That file is too big (25 MB at most).")
             return
         try:
             sound = lib.reserve(interaction.guild.id, name or Path(file.filename).stem.replace("_", " "),
                                 interaction.user.id)
         except InvalidName as e:
-            await interaction.response.send_message(str(e), ephemeral=True)
+            await refuse(interaction, action, str(e))
             return
         try:
             await interaction.response.defer(thinking=True)
@@ -168,14 +187,17 @@ def add_commands(bot: Polly) -> None:
                 )
         except audio.AudioError as e:
             lib.delete(interaction.guild.id, sound.id)
+            activity.refused(interaction, action, str(e))
             await interaction.followup.send(f"Couldn't add “{file.filename}”: {e}")
             return
         except Exception:
             lib.delete(interaction.guild.id, sound.id)
             log.exception("Upload failed")
+            activity.failed(interaction, action, "see the error above")
             await interaction.followup.send(f"Something went wrong adding “{file.filename}”.")
             return
         lib.finish(sound.id, prepared.duration)
+        activity.record(interaction, f"{action} → added “{sound.name}” ({prepared.duration:.1f} s)")
         await interaction.followup.send(f"🔊 Added **{sound.name}** ({prepared.duration:.1f} s).")
         await bot.refresh_panels(interaction.guild)
 
@@ -183,10 +205,10 @@ def add_commands(bot: Polly) -> None:
     @app_commands.guild_only()
     @app_commands.autocomplete(name=sound_names)
     async def play(interaction: discord.Interaction, name: str):
-        sound = await find_or_say(interaction, name)
+        sound = await find_or_say(interaction, name, "play")
         if sound is None:
             return
-        await bot.play_sound(interaction, sound)
+        await bot.play_sound(interaction, sound, via="/play")
         if not interaction.response.is_done():
             await interaction.response.send_message(f"▶️ {sound.name}", ephemeral=True)
 
@@ -194,6 +216,7 @@ def add_commands(bot: Polly) -> None:
     @app_commands.guild_only()
     async def post_panel(interaction: discord.Interaction):
         assert interaction.guild is not None and interaction.channel is not None
+        activity.record(interaction, f"/panel in #{interaction.channel}")
         await interaction.response.send_message("Posting the soundboard…", ephemeral=True)
         await bot.post_panel(interaction.channel, interaction.guild)  # type: ignore[arg-type]
 
@@ -201,6 +224,7 @@ def add_commands(bot: Polly) -> None:
     @app_commands.guild_only()
     async def sounds(interaction: discord.Interaction):
         items = lib.sounds(interaction.guild_id or 0)
+        activity.record(interaction, f"/sounds ({len(items)} listed)")
         if not items:
             await interaction.response.send_message("No sounds yet. Add one with `/upload`.", ephemeral=True)
             return
@@ -212,14 +236,16 @@ def add_commands(bot: Polly) -> None:
     @app_commands.guild_only()
     @app_commands.autocomplete(name=sound_names)
     async def rename(interaction: discord.Interaction, name: str, new_name: str):
-        sound = await find_or_say(interaction, name)
+        sound = await find_or_say(interaction, name, "rename")
         if sound is None:
             return
+        action = f"rename “{sound.name}” → “{new_name}”"
         try:
             new_name = lib.rename(sound.guild_id, sound.id, new_name)
         except InvalidName as e:
-            await interaction.response.send_message(str(e), ephemeral=True)
+            await refuse(interaction, action, str(e))
             return
+        activity.record(interaction, action)
         await interaction.response.send_message(f"Renamed **{sound.name}** to **{new_name}**.")
         await bot.refresh_panels(interaction.guild)  # type: ignore[arg-type]
 
@@ -227,16 +253,17 @@ def add_commands(bot: Polly) -> None:
     @app_commands.guild_only()
     @app_commands.autocomplete(name=sound_names)
     async def delete(interaction: discord.Interaction, name: str):
-        sound = await find_or_say(interaction, name)
+        sound = await find_or_say(interaction, name, "delete")
         if sound is None:
             return
+        action = f"delete “{sound.name}” ({sound.duration:.1f} s, played {sound.plays}×)"
         user = interaction.user
         if sound.added_by != user.id and not (isinstance(user, discord.Member) and user.guild_permissions.manage_guild):
-            await interaction.response.send_message(
-                "Only the person who added it, or someone who can manage the server, can delete it.", ephemeral=True
-            )
+            await refuse(interaction, action,
+                         "Only the person who added it, or someone who can manage the server, can delete it.")
             return
         lib.delete(sound.guild_id, sound.id)
+        activity.record(interaction, action)
         await interaction.response.send_message(f"🗑️ Deleted **{sound.name}**.")
         await bot.refresh_panels(interaction.guild)  # type: ignore[arg-type]
 
@@ -244,10 +271,12 @@ def add_commands(bot: Polly) -> None:
     @app_commands.guild_only()
     async def stop(interaction: discord.Interaction):
         stopped = await player.stop(interaction.guild)  # type: ignore[arg-type]
+        activity.record(interaction, "/stop" + ("" if stopped else " (nothing was playing)"))
         await interaction.response.send_message("⏹️ Stopped." if stopped else "Nothing is playing.", ephemeral=True)
 
     @tree.command(description="Make Polly leave the voice channel")
     @app_commands.guild_only()
     async def leave(interaction: discord.Interaction):
         left = await player.leave(interaction.guild)  # type: ignore[arg-type]
+        activity.record(interaction, "/leave" + ("" if left else " (wasn't in voice)"))
         await interaction.response.send_message("👋 Left." if left else "I'm not in a voice channel.", ephemeral=True)

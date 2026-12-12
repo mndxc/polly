@@ -30,6 +30,8 @@ Slash commands can take a minute to show up in Discord the first time.
 
 Sounds and the sound list are kept in the `data/` folder, which is never committed.
 
+**Activity log:** every action someone takes with Polly (uploads, plays and whether they came from a button or `/play`, renames, deletes, and anything Polly refused and why) is written as one line to the console and to `data/activity.log`. It's never committed, because it names the people using Polly.
+
 - **Latest progress and next steps: [docs/status.md](docs/status.md)**
 - Decisions so far: [docs/decisions/](docs/decisions/)
 - Research on existing bots and Discord's voice encryption: [docs/research.md](docs/research.md)
