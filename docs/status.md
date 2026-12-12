@@ -19,6 +19,9 @@ Newest first. Update this at the end of each work session so the other developer
 - DAVE failures again only in the first 0.2–1.7 s after Polly started listening (102 packets). Fits the guess that it's the handshake after joining.
 - The first check after starting can take ~1 s; after that ~0.4 s.
 
+- Follow-up: no model download progress bar, so `tools/live.py status` no longer reports a false crash.
+- **Stopping point.** Everything is merged to `main` and the real Polly runs it. The owner is pausing building to take a turn at planning, and may restart the project depending on new research. Check `docs/decisions/` and the newest entry here before building anything else.
+
 **Next**
 - Two-person test of "clip that", including both saying it at once and someone saying it mid-sentence.
 - Watch for false clips (something that sounds like "clip that"). If it happens, require "Polly" before it.
