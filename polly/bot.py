@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import logging
 import os
 import shutil
@@ -73,8 +75,16 @@ class Polly(discord.Client):
         if self.sync_commands:
             # Global commands: they don't clash with a test bot's per-server commands
             # (the Gameyplum clip bot shares the owner's test token for now).
-            synced = await self.tree.sync()
-            log.info("Registered %d slash commands", len(synced))
+            # Only when they changed: Discord makes a bot wait (~40 s) if it re-registers them on every restart
+            commands = json.dumps([c.to_dict(self.tree) for c in self.tree.get_commands()], sort_keys=True)
+            fingerprint = hashlib.sha256(commands.encode()).hexdigest()
+            saved = self.library.data_dir / "commands.sha256"
+            if saved.exists() and saved.read_text().strip() == fingerprint:
+                log.info("Slash commands unchanged; not registering them again")
+            else:
+                synced = await self.tree.sync()
+                saved.write_text(fingerprint)
+                log.info("Registered %d slash commands", len(synced))
         if self.voice_trigger:
             self._background(self.listen_for_clip_that())
         # "Stop" from macOS (tools/live.py) or Linux: shut down properly, leaving voice first. Ctrl+C already does.
