@@ -52,6 +52,8 @@ Newest first. Update this at the end of each work session so the other developer
 - Milestone 1 last step: a tiny Python bot (discord.py + voice-recv add-on) joins Polly Lab and saves clean audio of two people. If it can't, use the fallback in decision 0009.
 - Tell the collaborator about decision 0009.
 
+**Done:** "Public Bot" turned off on the owner's **Polly Test** bot. Discord first required Installation → Install Link to be set to **None** (a private bot can't have a default install link). To add the bot to a server now, use OAuth2 → URL Generator.
+
 ## 2026-12-11: Milestone 0 mostly done, milestone 1 ready to test (owner)
 **Done**
 - Planning: decisions 0001–0008, roadmap, research, clip import format draft, soundboard mockup.
@@ -70,4 +72,4 @@ Newest first. Update this at the end of each work session so the other developer
 - Add the collaborator to the repo. Until then he can read and clone the public repo but not push.
 - Collaborator: review `docs/clip-import-format.md` against his Craig processor.
 - Collaborator: create his own test bot and test server (see `CLAUDE.md` working rules).
-- Turn off "Public Bot" on test bots (Developer Portal → Bot) so only the owner can add them to servers.
+- Collaborator: turn off "Public Bot" on his test bot (Developer Portal → Installation → Install Link: None, save; then Bot → Public Bot off, save). Owner's is done.
