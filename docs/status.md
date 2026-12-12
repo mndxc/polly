@@ -10,11 +10,11 @@ Newest first. Update this at the end of each work session so the other developer
   2. **It ignores RTP padding**, and Discord does use it (~10% of packets). The filler stays on the end, DAVE can't find its `fa fa` marker and says "UnencryptedWhenPassthroughDisabled". Strip it first: the last byte says how many bytes to remove. Without this, recordings sound choppy, and feeding those packets to the decoder crashes it ("corrupted stream"), which stops recording.
 - Still a few tiny gaps (~0.2% of packets, 5 in 42 s of speech): the add-on's reordering buffer throws away packets that arrive slightly out of order. Polly's recorder should wait a little longer for late packets.
 - If a run crashes, Discord can keep the bot "in" voice and not answer the next join (the bot shows in the channel, but the voice server reply never comes). The test now clears that first and retries once.
-- **Soundboard made simpler** for people who don't code: `/panel` posts a start message with three steps and **➕ Add a sound** (a pop-up form with a file box), **⏹️ Stop** and **❓ How to use** buttons. Sounds are A to Z. `/help` added. Plain guide: `docs/how-to-use-polly.md`. Not yet tested in Discord.
+- **Soundboard made simpler** for people who don't code: `/panel` posts a start message with three steps and **➕ Add a sound** (a pop-up form with a file box), **⏹️ Stop** and **❓ How to use** buttons. Sounds are A to Z. `/help` added. Plain guide: `docs/how-to-use-polly.md`. Tested in Polly Lab: panel, Add a sound form, playback, Stop and How to use all work. After the commands change, the Discord app may say "this command is outdated": Cmd+R (Ctrl+R on Windows) reloads it.
 - **Decision 0010:** clipping and "Polly, clip that" move up to milestone 3, so the Docker test clip bot can be retired sooner. Milestone 1 counts as done.
 
 **Next**
-- Test the new soundboard in Polly Lab (Part 2), then ship `m2/soundboard`.
+- Ship this branch (it includes the soundboard work).
 - Repeat the recording test with two or more people talking over each other (DAVE keys are per person).
 - Then milestone 3 (b): the 60-second rolling buffer and a 🎬 Clip that button, using the fixes above.
 
