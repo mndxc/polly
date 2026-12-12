@@ -34,6 +34,10 @@ from .recorder import OPUS_SILENCE, RATE, Packet
 
 log = logging.getLogger(__name__)
 
+# No download progress bar when Whisper checks for its model: it would land in the always-on Polly's
+# crashes.log and make `tools/live.py status` warn about a crash that didn't happen
+os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
+
 WHISPER_RATE = 16000
 PAUSE_SECONDS = 0.5  # this much quiet after speaking means they finished a sentence
 LONGEST_WINDOW = 4.0  # someone talking non-stop is checked every so often anyway…
