@@ -24,7 +24,7 @@ Newest first. Update this at the end of each work session so the other developer
 
 **Next**
 - Two-person test of "clip that", including both saying it at once and someone saying it mid-sentence.
-- Watch for false clips (something that sounds like "clip that"). If it happens, require "Polly" before it.
+- Watch for false clips (something that sounds like "clip that"). If it happens, require "Polly" before it (decision 0014 made it optional).
 - Milestone 3 is then done: retire the Docker test clip bot (`polly-sandbox`).
 
 ## 2026-12-11: Clipping, auto-join, tidy soundboard, real Polly always on (owner)

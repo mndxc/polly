@@ -1,8 +1,8 @@
 # Polly
 
-A Discord bot for three friends' gaming sessions. Polly sits in your voice channel, keeps the last 60 seconds of conversation in memory, and saves a clip when someone says **"Polly, clip that."** Clips and imported sounds become a big soundboard you play back into the call with buttons.
+A Discord bot for three friends' gaming sessions. Polly sits in your voice channel, keeps the last 60 seconds of conversation in memory, and saves a clip when someone says **"clip that"** (no need to say "Polly" first). Clips and imported sounds become a big soundboard you play back into the call with buttons.
 
-**Status:** milestone 3, clipping: the soundboard works, and **🎬 Clip that** saves the last 30 seconds of the call as a new sound. The voice trigger ("Polly, clip that") and auto-join come next. See [docs/roadmap.md](docs/roadmap.md).
+**Status:** milestone 3, clipping: the soundboard works, and **🎬 Clip that** saves the last 30 seconds of the call as a new sound. Saying "clip that" in voice does the same, and Polly joins voice by itself. See [docs/roadmap.md](docs/roadmap.md).
 
 ## Running Polly on your computer
 Use your own **test bot** in your own test server, never the real Polly.

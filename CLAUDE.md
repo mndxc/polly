@@ -3,10 +3,10 @@
 Read this first. The owner builds Polly alone (decision 0013); the collaborator only sends ideas, which the owner brings into a session. Claude's memory doesn't carry everything between sessions, so **anything decided has to be written into this repo.**
 
 ## What Polly is
-A Discord bot. Polly joins the friends' voice channel, keeps a rolling 60-second buffer of everyone's audio, and saves a clip on "Polly, clip that". Clips and uploaded sounds form a large soundboard that plays back into the voice channel.
+A Discord bot. Polly joins the friends' voice channel, keeps a rolling 60-second buffer of everyone's audio, and saves a clip when someone says "clip that" (no need to say "Polly" first, decision 0014). Clips and uploaded sounds form a large soundboard that plays back into the voice channel.
 
 ## Current status
-Milestone 1 (recording test) is done and milestone 2 (soundboard: upload, button panel, playback) is built. See **`docs/status.md`** for the latest progress and the next steps. Read it first when you start a session, and add an entry to it when you finish one. Milestone 3 (clipping, including "Polly, clip that") is built; what's left is a two-person test, then retiring the Docker-based test clip bot. After that comes milestone 4 in `docs/roadmap.md`.
+Milestone 1 (recording test) is done and milestone 2 (soundboard: upload, button panel, playback) is built. See **`docs/status.md`** for the latest progress and the next steps. Read it first when you start a session, and add an entry to it when you finish one. Milestone 3 (clipping, including the "clip that" voice trigger) is built; what's left is a two-person test, then retiring the Docker-based test clip bot. After that comes milestone 4 in `docs/roadmap.md`.
 
 ## Rules that don't change without a new decision record
 - **Everything happens in Discord, plus an optional web page.** Never propose an app that users must install (decision 0001).

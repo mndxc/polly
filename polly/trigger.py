@@ -1,4 +1,4 @@
-"""Hearing "Polly, clip that" (milestone 3d).
+"""Hearing "clip that" (milestone 3d). "Polly" before it is optional (decision 0014).
 
 Each person's voice is checked on its own, so people talking over each other
 don't confuse it. When someone pauses (or every few seconds if they keep
