@@ -59,8 +59,11 @@ THAT_WORDS = {"that", "this", "dat"}
 POLLY_WORDS = {"polly", "poly", "pauly", "paulie", "pollie"}  # "Polly" just before is part of the phrase
 # A hint for Whisper so it expects the phrase and spells it the usual way. It doesn't make Whisper imagine
 # the phrase in noise or silence, but it can in a short unclear sound (an "mm", a breath): it heard
-# "clip that!" and "!" there in a test. So anything heard with the hint is checked again without it.
+# "clip that!" and "!" there in a test. So a short sound heard as "clip that" is checked again without it.
+# Longer speech isn't: there the hint didn't imagine the phrase, and without it Whisper sometimes misses
+# a real one ("every real clip that…" came out as "…that").
 PROMPT = "Polly, clip that!"
+RECHECK_SHORTER_THAN = 2.0  # seconds
 
 
 @dataclass(frozen=True)
@@ -157,7 +160,7 @@ class Transcript:
         kept_until = max((w.end for w in self.words if w.user_id == window.user_id), default=float("-inf"))
         for w in words:
             start, end = window.start + w.start, window.start + w.end
-            if start >= kept_until - 0.1 and w.text.strip():
+            if start >= kept_until - 0.1 and any(c.isalnum() for c in w.text):  # not a lone "!" from the hint
                 self.words.append(Spoken(window.user_id, start, end, w.text.strip()))
         too_old = window.end - self.keep_seconds
         self.words = [w for w in self.words if w.end >= too_old]

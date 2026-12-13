@@ -736,7 +736,7 @@ def check_window(whisper: trigger.Transcriber, window: trigger.Window) -> tuple[
     started = time.perf_counter()
     samples = trigger.for_whisper(recorder.render(window.streams, window.start, window.end, discord.opus.Decoder))
     words = whisper.transcribe(samples)
-    if trigger.find_trigger(words):
+    if trigger.find_trigger(words) and window.end - window.start < trigger.RECHECK_SHORTER_THAN:
         # Whisper's hint can make it hear "clip that" in a short unclear sound: check again without the hint
         plain = whisper.transcribe(samples, hint=False)
         if not trigger.find_trigger(plain):

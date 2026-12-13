@@ -119,6 +119,13 @@ def test_captions_one_line_per_phrase_in_time_order():
     assert t.lines(0, 30) == [(1, "ha ha ha"), (2, "no way"), (1, "clip that")]
 
 
+def test_a_lone_exclamation_mark_isnt_a_caption():
+    t = Transcript()
+    t.add(window(1, 0.0, 1.0), words("!"))  # what Whisper's hint can turn a breath into
+    t.add(window(1, 5.0, 7.0), words("so funny!"))
+    assert t.lines(0, 10) == [(1, "so funny!")]
+
+
 def test_repeated_words_are_kept():
     t = Transcript()
     t.add(window(1, 0.0, 3.0), words("yo yo yo yo yo"))
