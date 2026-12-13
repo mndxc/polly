@@ -57,8 +57,9 @@ CAPTION_GAP = 1.0  # a pause this long in someone's speech starts a new caption 
 CLIP_WORDS = {"clip", "clips", "flip", "klip"}
 THAT_WORDS = {"that", "this", "dat"}
 POLLY_WORDS = {"polly", "poly", "pauly", "paulie", "pollie"}  # "Polly" just before is part of the phrase
-# A hint for Whisper so it expects the phrase and spells it the usual way. Tested: it doesn't make
-# Whisper imagine the phrase in noise or silence.
+# A hint for Whisper so it expects the phrase and spells it the usual way. It doesn't make Whisper imagine
+# the phrase in noise or silence, but it can in a short unclear sound (an "mm", a breath): it heard
+# "clip that!" and "!" there in a test. So anything heard with the hint is checked again without it.
 PROMPT = "Polly, clip that!"
 
 
@@ -235,7 +236,9 @@ class Transcriber:
         self.transcribe(np.zeros(WHISPER_RATE, dtype=np.float32))
         log.info("Listening for \"clip that\" with %s (ready in %.1f s)", self.description, time.perf_counter() - started)
 
-    def transcribe(self, audio: np.ndarray) -> list[Word]:
+    def transcribe(self, audio: np.ndarray, hint: bool = True) -> list[Word]:
+        """The words in `audio`, with their timings. `hint=False` leaves out the "Polly, clip that!" hint."""
+        prompt = PROMPT if hint else None
         cap = min(224, 30 + int(len(audio) / WHISPER_RATE * 20))  # generous: ~20 word pieces per second
         if self.graphics_chip:
             import mlx_whisper
@@ -244,7 +247,7 @@ class Transcriber:
             repo = name if "/" in name else f"mlx-community/whisper-{name}-mlx"
             result = mlx_whisper.transcribe(
                 audio, path_or_hf_repo=repo, language="en", temperature=0.0, condition_on_previous_text=False,
-                initial_prompt=PROMPT, word_timestamps=True, verbose=None, sample_len=cap)
+                initial_prompt=prompt, word_timestamps=True, verbose=None, sample_len=cap)
             return [Word(w["word"], w["start"], w["end"])
                     for s in result["segments"] for w in s.get("words", [])]
         if self._faster is None:
@@ -253,5 +256,5 @@ class Transcriber:
             self._faster = WhisperModel(self._model_name(), device="cpu", compute_type="int8")
         segments, _ = self._faster.transcribe(
             audio, language="en", beam_size=1, temperature=0.0, condition_on_previous_text=False,
-            initial_prompt=PROMPT, word_timestamps=True, vad_filter=False, max_new_tokens=cap)
+            initial_prompt=prompt, word_timestamps=True, vad_filter=False, max_new_tokens=cap)
         return [Word(w.word, w.start, w.end) for s in segments for w in (s.words or [])]

@@ -734,8 +734,16 @@ def check_window(whisper: trigger.Transcriber, window: trigger.Window) -> tuple[
     """Turn one person's stretch of speech into text. Returns (the words, seconds taken).
     What people said is never logged; it is kept in memory for a minute for clip captions."""
     started = time.perf_counter()
-    samples = recorder.render(window.streams, window.start, window.end, discord.opus.Decoder)
-    return whisper.transcribe(trigger.for_whisper(samples)), time.perf_counter() - started
+    samples = trigger.for_whisper(recorder.render(window.streams, window.start, window.end, discord.opus.Decoder))
+    words = whisper.transcribe(samples)
+    if trigger.find_trigger(words):
+        # Whisper's hint can make it hear "clip that" in a short unclear sound: check again without the hint
+        plain = whisper.transcribe(samples, hint=False)
+        if not trigger.find_trigger(plain):
+            log.info("Ignored a \"clip that\" from %s that wasn't there (%.1f s of sound; heard again "
+                     "without the hint, it isn't)", window.user_id, window.end - window.start)
+            words = plain  # and the captions get what was really said
+    return words, time.perf_counter() - started
 
 
 def clip_start(end: float, seconds: float, listening_since: float | None) -> tuple[float, str]:
