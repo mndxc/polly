@@ -11,7 +11,14 @@ Newest first. Update this at the end of each work session so the other developer
 **Next**
 - Ship, then `python tools/live.py update`: the real Polly should post its soundboard in `#soundboard` on restart. Check its next clip lands in `#clips`.
 - Give the real Polly (and Polly Test) **Manage Messages** in `#soundboard`, so it stays tidy.
-- Branch `fix/live-update-restart` (the `live.py update` restart fix) is still unmerged: ship it first or alongside. Both add a status entry at the top, so expect a small merge conflict here.
+
+## 2026-12-12: Updates no longer leave the real Polly off (owner)
+**Done**
+- `tools/live.py update` now restarts Polly in place (`launchctl kickstart -k`) when its launch settings haven't changed, so it never drops off macOS's list. When they have changed, it waits for the old Polly to finish stopping (it gets up to 20 s to leave voice) before starting it again, and retries the start up to 5 times. That wait was the cause of the "error 5" that left Polly off.
+- Tested on the real Polly: `update` (restart in place) and `start` (full stop and start) both brought it back within seconds.
+
+**Next**
+- The two-person "clip that" test and watching for false clips, then milestone 3 is done.
 
 ## 2026-12-12: Planning decisions and a "How Polly works" page (owner)
 **Done**
