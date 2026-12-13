@@ -59,3 +59,26 @@ def test_start_message_says_always_on_and_explains_tidying():
     assert "always on" in panel.start_text(False)
     assert "disappears after a minute" in panel.start_text(True)
     assert "disappears" not in panel.start_text(False)
+
+
+def test_trim_buttons_move_start_and_end():
+    assert panel.moved_cuts((0, 0), "start", 1) == (1, 0)      # start later: more cut off the start
+    assert panel.moved_cuts((1, 0), "start", -3) == (0, 0)     # never before the whole clip's beginning
+    assert panel.moved_cuts((0, 0), "end", -3) == (0, 3)       # end earlier: more cut off the end
+    assert panel.moved_cuts((0, 3), "end", 0.25) == (0, 2.75)
+    assert panel.moved_cuts((2, 3), "undo", 0) == (0, 0)
+
+
+async def test_clip_buttons_fit_discord_limits():
+    view = panel.clip_buttons(42)
+    ids = [b.item.custom_id for b in view.children]
+    assert len(set(ids)) == len(ids) and all(len(i) <= 100 for i in ids)
+    rows = [b.item.row for b in view.children]
+    assert all(rows.count(r) <= 5 for r in set(rows))
+    labels = [b.item.label for b in view.children]
+    assert "Start 1 s ▶" in labels and "End ◀ 3 s" in labels and "↩️ Undo trim" in labels
+    import re
+    for b in view.children:
+        if isinstance(b, panel.TrimButton):
+            m = re.fullmatch(panel.TRIM_ID_PATTERN, b.item.custom_id)
+            assert (int(m["sound_id"]), m["edge"], int(m["step"])) == (42, b.edge, b.step)

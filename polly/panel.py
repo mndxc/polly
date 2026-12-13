@@ -27,6 +27,12 @@ STOP_ID = "polly:stop"
 HELP_ID = "polly:help"
 BUTTON_ID = "polly:play:{sound_id}"
 BUTTON_ID_PATTERN = r"polly:play:(?P<sound_id>[0-9]+)"
+TRIM_ID = "polly:trim:{sound_id}:{edge}:{step}"
+TRIM_ID_PATTERN = r"polly:trim:(?P<sound_id>[0-9]+):(?P<edge>start|end|undo):(?P<step>-?[0-9]+)"
+# The trim buttons on a clip's post: (edge, hundredths of a second to move it, later is positive).
+# Starts mostly need moving later and ends earlier, so those get the big 3 s step.
+TRIM_STEPS = [("start", -100), ("start", -25), ("start", 25), ("start", 100), ("start", 300),
+              ("end", -300), ("end", -100), ("end", -25), ("end", 25), ("end", 100)]
 
 
 def pages(sounds: list[Sound], size: int = PAGE_SIZE) -> list[list[Sound]]:
@@ -57,6 +63,59 @@ class PlayButton(discord.ui.DynamicItem[discord.ui.Button], template=BUTTON_ID_P
         await interaction.client.play_button_pressed(interaction, self.sound_id)  # type: ignore[attr-defined]
 
 
+def trim_label(edge: str, step: int) -> str:
+    amount = {25: "¼ s", 100: "1 s", 300: "3 s"}.get(abs(step), f"{abs(step) / 100:g} s")
+    return f"{edge.title()} ◀ {amount}" if step < 0 else f"{edge.title()} {amount} ▶"
+
+
+class TrimButton(discord.ui.DynamicItem[discord.ui.Button], template=TRIM_ID_PATTERN):
+    """Moves a clip's start or end a little (or undoes the trim), from the buttons on its post."""
+
+    def __init__(self, sound_id: int, edge: str, step: int = 0):
+        undo = edge == "undo"
+        super().__init__(
+            discord.ui.Button(
+                label="↩️ Undo trim" if undo else trim_label(edge, step),
+                style=discord.ButtonStyle.danger if undo else discord.ButtonStyle.primary,
+                custom_id=TRIM_ID.format(sound_id=sound_id, edge=edge, step=step),
+                row=2 if undo else (0 if edge == "start" else 1),
+            )
+        )
+        self.sound_id, self.edge, self.step = sound_id, edge, step
+
+    @classmethod
+    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Button, match: re.Match[str], /):
+        return cls(int(match["sound_id"]), match["edge"], int(match["step"]))
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await interaction.client.trim_button_pressed(  # type: ignore[attr-defined]
+            interaction, self.sound_id, self.edge, self.step / 100)
+
+
+def clip_buttons(sound_id: int) -> discord.ui.View:
+    """The buttons under a clip's post: move its start, move its end, undo, play it in voice."""
+    view = discord.ui.View(timeout=None)
+    for edge, step in TRIM_STEPS:
+        view.add_item(TrimButton(sound_id, edge, step))
+    view.add_item(TrimButton(sound_id, "undo"))
+    play = PlayButton(sound_id, "🔊 Play in voice")
+    play.item.row = 2
+    view.add_item(play)
+    return view
+
+
+def moved_cuts(cuts: tuple[float, float], edge: str, seconds: float) -> tuple[float, float]:
+    """The cuts after moving the start or the end `seconds` later (negative: earlier). Never below 0."""
+    cut_start, cut_end = cuts
+    if edge == "undo":
+        return 0.0, 0.0
+    if edge == "start":
+        cut_start = round(max(0.0, cut_start + seconds), 2)
+    else:
+        cut_end = round(max(0.0, cut_end - seconds), 2)
+    return cut_start, cut_end
+
+
 def build(page_sounds: list[Sound], page: int, page_count: int) -> tuple[str, discord.ui.View]:
     """The text and buttons of one panel message."""
     view = discord.ui.View(timeout=None)
@@ -81,7 +140,7 @@ START_TEXT = """\
 **2.** Press a sound's button below. Polly comes into your channel and plays it.
 **3.** Press **⏹️ Stop** to cut it off.
 
-Something funny just happened? Say **“Polly, clip that”** or press **🎬 Clip that**: the last 30 seconds become a new sound.
+Something funny just happened? Say **“Polly, clip that”** or press **🎬 Clip that**: the last 15 seconds become a new sound.
 To add your own sound file, press **➕ Add a sound**."""
 
 TIDY_NOTE = """
@@ -102,8 +161,8 @@ HELP_TEXT = """\
 
 **Clip that**
 1. Say **“Polly, clip that”** out loud, or press **🎬 Clip that** (or type `/clip`). Polly is already in your voice channel: it joins when you do.
-2. The last 30 seconds of the call become a new sound called *clip 1*, *clip 2*… Quiet bits at the start and end are cut off.
-3. Give it a better name with `/rename`. Too long? `/trim` cuts seconds off the start or end. Trimming always starts from the whole clip, so you can try again.
+2. The last 15 seconds of the call become a new sound called *clip 1*, *clip 2*… Quiet bits at the start and end are cut off.
+3. Too long? Use the buttons under its post in #clips: the top row moves the start, the next row moves the end, and the sound on the post updates so you can listen. **↩️ Undo trim** brings back the whole clip. Give it a better name with `/rename`.
 It only remembers the last 60 seconds, and nothing is saved unless someone clips. The “clip that” itself is left out, and the post shows who said what. `/privacy` leaves you out of clips. `/voiceclip off` stops “clip that” from working in this server.
 
 **Add a sound**

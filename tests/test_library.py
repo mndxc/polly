@@ -129,3 +129,15 @@ def test_voice_trigger_is_on_unless_turned_off(lib):
     assert not lib.voice_trigger(1) and lib.voice_trigger(2)
     lib.set_voice_trigger(1, True)
     assert lib.voice_trigger(1)
+
+
+def test_trim_cuts_are_remembered_and_forgotten(lib):
+    s = add(lib, "long")
+    assert lib.cuts(s.id) == (0.0, 0.0)
+    lib.set_cuts(s.id, 1.25, 3.0)
+    assert lib.cuts(s.id) == (1.25, 3.0)
+    lib.set_cuts(s.id, 0, 0)
+    assert lib.cuts(s.id) == (0.0, 0.0)
+    lib.set_cuts(s.id, 2, 0)
+    lib.delete(1, s.id)
+    assert lib.cuts(s.id) == (0.0, 0.0)

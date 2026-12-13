@@ -25,11 +25,14 @@ from .library import InvalidName, Library, Sound
 log = logging.getLogger(__name__)
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
-CLIP_SECONDS = 30  # what 🎬 Clip that saves; /clip can ask for 5 to 60
+CLIP_SECONDS = 15  # what 🎬 Clip that saves; /clip can ask for 5 to 60
 # Anyone can clip straight after someone else (clips may overlap); clips are saved one at a time, in order
 VOICE_COOLDOWN_SECONDS = 3  # one person saying "clip that, clip that!" (or one phrase heard twice) makes one clip
 CAPTION_WAIT_SECONDS = 6  # how long a clip's post waits for speech still being turned into text
+TRIM_TIP = "Too long? The buttons below move its start and end."
 MESSAGE_LIMIT = 2000  # Discord's longest message
+TRIM_NOTE_ROOM = 150  # kept free in a clip's post for the "✂️ Trimmed to…" line
+TRIM_NOTE = "-# ✂️ "
 
 TIDY_AFTER_SECONDS = 60  # how long other messages stay below the soundboard before Polly removes them
 CLIPS_CHANNEL = "clips"  # Polly posts new clips and sounds in the text channel with this name
@@ -50,6 +53,7 @@ class Polly(discord.Client):
         self.sync_commands = sync_commands
         self.tree = app_commands.CommandTree(self)
         self._panel_locks: dict[int, asyncio.Lock] = {}
+        self._trim_locks: dict[int, asyncio.Lock] = {}  # per sound: quick presses take turns
         self.buffers: dict[int, recorder.VoiceBuffer] = {}  # by server
         self._clip_locks: dict[int, asyncio.Lock] = {}
         self._last_clip: dict[int, tuple[float, str]] = {}  # server -> (when, clip name)
@@ -76,7 +80,7 @@ class Polly(discord.Client):
             pass
 
     async def setup_hook(self) -> None:
-        self.add_dynamic_items(panel.PlayButton)
+        self.add_dynamic_items(panel.PlayButton, panel.TrimButton)
         self.add_view(panel.StartView())
         if self.sync_commands:
             # Global commands: they don't clash with a test bot's per-server commands
@@ -201,13 +205,13 @@ class Polly(discord.Client):
         return channel if channel is not None and can_post(channel) else voice_channel
 
     async def announce(self, guild: discord.Guild, voice_channel, text: str,
-                       file: discord.File | None = None):
+                       file: discord.File | None = None, view: discord.ui.View | None = None):
         """Post news in #clips (or the voice channel's chat). The channel it went to, or None if it failed."""
         channel = self.updates_channel(guild, voice_channel)
         if channel is None:
             return None
         try:
-            await channel.send(text, **({"file": file} if file else {}))
+            await channel.send(text, **({"file": file} if file else {}), **({"view": view} if view else {}))
             return channel
         except (discord.HTTPException, AttributeError) as e:
             log.info("Couldn't post in %s: %s", channel, e)
@@ -378,16 +382,17 @@ class Polly(discord.Client):
                 return False
             activity.record(interaction, f"{action} → “{sound.name}” ({duration:.1f} s) in #{vc.channel}")
             news = (f"🎬 {member.mention} clipped the last {end - start:.0f} seconds{note} → "
-                    f"**{sound.name}** ({duration:.1f} s). Its button is on the soundboard.")
+                    f"**{sound.name}** ({duration:.1f} s). Its button is on the soundboard. {TRIM_TIP}")
             posted_in = await self.announce(guild, vc.channel, await self.with_captions(guild, news, start, end),
-                                            discord.File(preview))
-            tips = "Give it a name with `/rename`. Too long? `/trim` cuts seconds off the start or end."
+                                            discord.File(preview), panel.clip_buttons(sound.id))
+            tips = "Give it a name with `/rename`. Too long? Use the trim buttons under its post."
             if posted_in is not None:
                 await interaction.followup.send(f"🎬 Saved **{sound.name}** ({duration:.1f} s), posted in "
                                                 f"{posted_in.mention}. {tips}", ephemeral=True)
             else:
-                await interaction.followup.send(f"🎬 Saved **{sound.name}** ({duration:.1f} s). {tips}",
-                                                file=discord.File(preview), ephemeral=True)
+                await interaction.followup.send(f"🎬 Saved **{sound.name}** ({duration:.1f} s). {TRIM_TIP}",
+                                                file=discord.File(preview), view=panel.clip_buttons(sound.id),
+                                                ephemeral=True)
         return True
 
     # --- "Polly, clip that" ---
@@ -474,10 +479,9 @@ class Polly(discord.Client):
                 return
             activity.polly(guild, f"{who} said “clip that” → “{sound.name}” ({duration:.1f} s) in #{vc.channel}")
             news = (f"🎬 {member.mention} said “clip that”: the last {end - start:.0f} seconds{note} "
-                    f"→ **{sound.name}** ({duration:.1f} s). Its button is on the soundboard. "
-                    f"`/rename` names it, `/trim` shortens it.")
+                    f"→ **{sound.name}** ({duration:.1f} s). Its button is on the soundboard. {TRIM_TIP}")
             await self.announce(guild, vc.channel, await self.with_captions(guild, news, start, end, cut),
-                                discord.File(preview))
+                                discord.File(preview), panel.clip_buttons(sound.id))
         await self.refresh_panels(guild)
 
     async def with_captions(self, guild: discord.Guild, news: str, start: float, end: float,
@@ -533,15 +537,13 @@ class Polly(discord.Client):
 
     async def trim(self, interaction: discord.Interaction, sound: Sound, cut_start: float, cut_end: float) -> None:
         """Cut seconds off a sound's start and end, always measured on its untrimmed version."""
-        lib = self.library
         action = f"trim “{sound.name}” (cut {cut_start:g} s from the start, {cut_end:g} s from the end)"
-        current = lib.sound_path(sound.guild_id, sound.id)
-        original = lib.original_path(sound.guild_id, sound.id)
         await interaction.response.defer(ephemeral=True, thinking=True)
         with tempfile.TemporaryDirectory() as tmp:
             preview = Path(tmp) / f"{sound.name}.mp3"
             try:
-                duration, whole = await asyncio.to_thread(trim_sound, current, original, cut_start, cut_end, preview)
+                async with self.trim_lock(sound.id):
+                    duration, whole = await self._apply_trim(sound, cut_start, cut_end, preview)
             except audio.AudioError as e:
                 activity.refused(interaction, action, str(e))
                 await interaction.followup.send(f"Couldn't trim **{sound.name}**: {e}", ephemeral=True)
@@ -551,7 +553,6 @@ class Polly(discord.Client):
                 activity.failed(interaction, action, "see the error above")
                 await interaction.followup.send(f"Something went wrong trimming **{sound.name}**.", ephemeral=True)
                 return
-            lib.finish(sound.id, duration)
             activity.record(interaction, f"{action} → {duration:.1f} s")
             undone = cut_start == 0 and cut_end == 0
             await interaction.followup.send(
@@ -560,6 +561,64 @@ class Polly(discord.Client):
                  f"Listen below. Not right? Run `/trim` again: it always starts from the whole sound, "
                  f"and `cut_start:0 cut_end:0` undoes it."),
                 file=discord.File(preview), ephemeral=True)
+
+    async def _apply_trim(self, sound: Sound, cut_start: float, cut_end: float, preview: Path) -> tuple[float, float]:
+        """Cut the sound from its untrimmed version and remember the cuts. Returns (new length, untrimmed length).
+        Call it holding the sound's trim lock."""
+        lib = self.library
+        duration, whole = await asyncio.to_thread(
+            trim_sound, lib.sound_path(sound.guild_id, sound.id), lib.original_path(sound.guild_id, sound.id),
+            cut_start, cut_end, preview)
+        lib.finish(sound.id, duration)
+        lib.set_cuts(sound.id, cut_start, cut_end)
+        return duration, whole
+
+    def trim_lock(self, sound_id: int) -> asyncio.Lock:
+        """Trims of one sound take turns, so quick presses each build on the one before."""
+        return self._trim_locks.setdefault(sound_id, asyncio.Lock())
+
+    async def trim_button_pressed(self, interaction: discord.Interaction, sound_id: int, edge: str,
+                                  seconds: float) -> None:
+        """A trim button on a clip's post: move its start or end, then put the new sound on the post."""
+        sound = self.library.get(interaction.guild_id or 0, sound_id)
+        if sound is None:
+            await say(interaction, "That sound has been deleted.")
+            return
+        label = "undo trim" if edge == "undo" else panel.trim_label(edge, round(seconds * 100))
+        action = f"trim “{sound.name}” ({label} button)"
+        await interaction.response.defer()  # Polly will update this post
+        async with self.trim_lock(sound_id):
+            cuts = self.library.cuts(sound_id)
+            new = panel.moved_cuts(cuts, edge, seconds)
+            if new == cuts:
+                await refuse(interaction, action, "It's already the whole clip." if edge == "undo" else
+                             f"The {edge} can't move any further that way: it's at the "
+                             f"{'beginning' if edge == 'start' else 'end'} of the whole clip.")
+                return
+            with tempfile.TemporaryDirectory() as tmp:
+                preview = Path(tmp) / f"{sound.name}.mp3"
+                try:
+                    duration, whole = await self._apply_trim(sound, *new, preview)
+                except audio.AudioError:
+                    await refuse(interaction, action, f"That would leave almost nothing of **{sound.name}**. "
+                                                      "Move the other end back a little first.")
+                    return
+                except Exception:
+                    log.exception("Trimming failed")
+                    activity.failed(interaction, action, "see the error above")
+                    await say(interaction, f"Something went wrong trimming **{sound.name}**.")
+                    return
+                activity.record(interaction, f"{action} → {duration:.1f} s (cut {new[0]:g} s / {new[1]:g} s)")
+                note = None if new == (0, 0) else (
+                    f"Trimmed to {duration:.1f} s: {new[0]:g} s cut off the start and {new[1]:g} s off the end "
+                    f"of the whole {whole:.1f} s. Play the sound above to hear it.")
+                content = with_trim_note(interaction.message.content if interaction.message else "", note)
+                try:
+                    await interaction.edit_original_response(content=content, attachments=[discord.File(preview)])
+                except discord.HTTPException as e:
+                    log.info("Couldn't update the clip's post: %s", e)
+                    await interaction.followup.send(f"✂️ **{sound.name}** is now {duration:.1f} s.",
+                                                    file=discord.File(preview), ephemeral=True)
 
     # --- panels ---
 
@@ -763,10 +822,18 @@ def add_captions(news: str, lines: list[tuple[str, str]]) -> str:
     text = news
     for name, words in lines:
         line = f"\n> **{name}:** {words}"
-        if len(text) + len(line) > MESSAGE_LIMIT - 4:
+        if len(text) + len(line) > MESSAGE_LIMIT - 4 - TRIM_NOTE_ROOM:
             return text + "\n> …"
         text += line
     return text
+
+
+def with_trim_note(content: str, note: str | None) -> str:
+    """A clip's post with its "✂️ Trimmed to…" line replaced (or removed, for None)."""
+    lines = [line for line in content.split("\n") if not line.startswith(TRIM_NOTE)]
+    if note is not None:
+        lines.append(TRIM_NOTE + note)
+    return "\n".join(lines)[:MESSAGE_LIMIT]
 
 
 def trim_sound(current: Path, original: Path, cut_start: float, cut_end: float, preview: Path) -> tuple[float, float]:
