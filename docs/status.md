@@ -2,6 +2,16 @@
 
 Newest first. Update this at the end of each work session so the other developer (and their Claude) can pick up where things stand.
 
+## 2026-12-12: One bot: Polly Test retired, clean soundboard (owner)
+**Done**
+- **Decision 0018: only the real Polly.** No Polly Test, no `#test-` channels, no `POLLY_TEST_BOT` setting. The working copy's `.env` (Polly Test's token) is deleted.
+- **Trying a branch:** `python tools/live.py try` stops the shipped Polly, runs the working copy as Polly with the live copy's token and sounds, and starts the shipped Polly again on Ctrl+C or when stopped. Tried once: it logged in, joined voice, left cleanly and the shipped Polly came back.
+- **Clean start:** deleted every clip and sound on both soundboards (Polly Test's 29 clips and *Mac Bottle*; the real Polly's 28 clips and *You Freaking Idiot*), and moved *upload clip 1* from Polly Test to the real Polly. It's now the only sound; new clips start again at *clip 1*. Deleted all 110 bot posts in `#clips` and Polly Test's 5 in `#test-clips` and `#test-soundboard`. Polly Test's sounds and database are deleted too (the milestone 1 recordings in `data/record-test` stay).
+
+**Next (owner, in Discord)**
+- Delete `#test-soundboard` and `#test-clips`, kick Polly Test from Polly Lab, and if you like, delete the Polly Test application in the Developer Portal.
+- The two-person "clip that" test, then milestone 3 is done.
+
 ## 2026-12-12: Delete clips; rename or delete any sound from the soundboard (owner)
 **Done**
 - **🗑️ Delete on each clip's post** in #clips. It asks first ("Yes, delete it" / "Keep it"); then the soundboard button goes and the post becomes "🗑️ *clip 3* was deleted by @someone" (no MP3, no buttons).

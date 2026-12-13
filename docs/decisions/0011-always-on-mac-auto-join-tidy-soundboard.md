@@ -3,7 +3,7 @@
 
 **Always on, on the owner's Mac (for now).** The real Polly runs all the time on the owner's Mac, from a separate copy of the code (`polly-live`, next to the repo) that stays on `main`. macOS starts it at login, restarts it if it crashes, and keeps the Mac awake while it runs. `tools/live.py` sets it up and controls it. Working on a branch never changes the live bot.
 
-**A separate bot for the real Polly.** The real Polly is its own Discord application ("Polly"), invited to the friends' server. **Polly Test** stays for testing in Polly Lab. Two programs must never share one bot token: both would answer every button.
+**A separate bot for the real Polly.** The real Polly is its own Discord application ("Polly"), invited to the friends' server. **Polly Test** stays for testing in Polly Lab (retired by decision 0018). Two programs must never share one bot token: both would answer every button.
 
 **Auto-join (milestone 3c).** Polly joins voice by itself when people are in a voice channel (the busiest one, never the AFK channel), when someone joins and when it starts up. It leaves when everyone has gone. `/autojoin off` turns this off per server. While in voice it keeps the last 60 seconds in memory (decision 0003) and posts a notice in the voice channel's chat each time it joins; `/privacy` leaves a person out of clips. The friends should know that Polly is now always listening while they're in voice.
 

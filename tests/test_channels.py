@@ -16,9 +16,3 @@ def test_find_text_channel_takes_the_first_match():
     assert find_text_channel(guild, "clips") is channels[1]
     assert find_text_channel(guild, "soundboard") is None
 
-
-def test_the_test_bot_uses_its_own_channels():
-    channels = [SimpleNamespace(name="clips"), SimpleNamespace(name="🧪-test-clips"), SimpleNamespace(name="soundboard")]
-    guild = SimpleNamespace(text_channels=channels)
-    assert find_text_channel(guild, "test" + "clips") is channels[1]
-    assert find_text_channel(guild, "test" + "soundboard") is None  # never falls back to the real Polly's channel
