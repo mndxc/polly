@@ -29,10 +29,12 @@ BUTTON_ID = "polly:play:{sound_id}"
 BUTTON_ID_PATTERN = r"polly:play:(?P<sound_id>[0-9]+)"
 TRIM_ID = "polly:trim:{sound_id}:{edge}:{step}"
 TRIM_ID_PATTERN = r"polly:trim:(?P<sound_id>[0-9]+):(?P<edge>start|end|undo):(?P<step>-?[0-9]+)"
-# The trim buttons on a clip's post: (edge, hundredths of a second to move it, later is positive).
-# Starts mostly need moving later and ends earlier, so those get the big 3 s step.
-TRIM_STEPS = [("start", -100), ("start", -25), ("start", 25), ("start", 100), ("start", 300),
-              ("end", -300), ("end", -100), ("end", -25), ("end", 25), ("end", 100)]
+# The nudge buttons on a clip's post: (edge, hundredths of a second to move it, later is positive).
+# The "Starts at" and "Ends at" menus do the big moves.
+TRIM_STEPS = [("start", -25), ("start", 25), ("end", -25), ("end", 25)]
+TRIM_AT_ID = "polly:trimat:{sound_id}:{edge}"
+TRIM_AT_ID_PATTERN = r"polly:trimat:(?P<sound_id>[0-9]+):(?P<edge>start|end)"
+MENU_CHOICES = 25  # Discord's most per menu
 
 
 def pages(sounds: list[Sound], size: int = PAGE_SIZE) -> list[list[Sound]]:
@@ -78,7 +80,7 @@ class TrimButton(discord.ui.DynamicItem[discord.ui.Button], template=TRIM_ID_PAT
                 label="↩️ Undo trim" if undo else trim_label(edge, step),
                 style=discord.ButtonStyle.danger if undo else discord.ButtonStyle.primary,
                 custom_id=TRIM_ID.format(sound_id=sound_id, edge=edge, step=step),
-                row=2 if undo else (0 if edge == "start" else 1),
+                row=3 if undo else 2,
             )
         )
         self.sound_id, self.edge, self.step = sound_id, edge, step
@@ -92,14 +94,61 @@ class TrimButton(discord.ui.DynamicItem[discord.ui.Button], template=TRIM_ID_PAT
             interaction, self.sound_id, self.edge, self.step / 100)
 
 
-def clip_buttons(sound_id: int) -> discord.ui.View:
-    """The buttons under a clip's post: move its start, move its end, undo, play it in voice."""
+def menu_step(whole: float) -> float:
+    """How far apart the times in the "Starts at" and "Ends at" menus are, for a clip this long."""
+    return 0.5 if whole <= 15.5 else 1.0 if whole <= 30.5 else 2.5
+
+
+def trim_choices(whole: float, edge: str) -> list[float]:
+    """The times offered in a clip's "Starts at" or "Ends at" menu: the clip's very beginning or end,
+    then evenly spaced times inwards, at most MENU_CHOICES, in order."""
+    step = menu_step(whole)
+    inside = [round(k * step, 2) for k in range(1, int(whole / step) + 1) if 0.2 <= k * step <= whole - 0.2]
+    if edge == "start":
+        return ([0.0] + inside)[:MENU_CHOICES]
+    return (inside + [round(whole, 2)])[-MENU_CHOICES:]
+
+
+class TrimAtMenu(discord.ui.DynamicItem[discord.ui.Select], template=TRIM_AT_ID_PATTERN):
+    """The "Starts at" or "Ends at" menu on a clip's post: jump the start or end to a time."""
+
+    def __init__(self, sound_id: int, edge: str, whole: float = 0.0, now: float = 0.0):
+        options = [discord.SelectOption(label=f"{edge.title()} at {seconds_label(t)}", value=f"{t:g}")
+                   for t in trim_choices(whole, edge)] or [discord.SelectOption(label="?", value="0")]
+        super().__init__(
+            discord.ui.Select(
+                custom_id=TRIM_AT_ID.format(sound_id=sound_id, edge=edge),
+                placeholder=f"{'Starts' if edge == 'start' else 'Ends'} at {seconds_label(now)}  (pick a time)",
+                options=options,
+                row=0 if edge == "start" else 1,
+            )
+        )
+        self.sound_id, self.edge = sound_id, edge
+
+    @classmethod
+    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Select, match: re.Match[str], /):
+        return cls(int(match["sound_id"]), match["edge"])
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        values = (interaction.data or {}).get("values") or ["0"]
+        await interaction.client.trim_menu_chosen(  # type: ignore[attr-defined]
+            interaction, self.sound_id, self.edge, float(values[0]))
+
+
+def seconds_label(x: float) -> str:
+    return f"{round(x, 2):g} s"
+
+
+def clip_buttons(sound_id: int, whole: float, cuts: tuple[float, float] = (0.0, 0.0)) -> discord.ui.View:
+    """The controls under a clip's post: "Starts at" and "Ends at" menus, ¼ s nudges, undo, play in voice."""
     view = discord.ui.View(timeout=None)
+    view.add_item(TrimAtMenu(sound_id, "start", whole, cuts[0]))
+    view.add_item(TrimAtMenu(sound_id, "end", whole, whole - cuts[1]))
     for edge, step in TRIM_STEPS:
         view.add_item(TrimButton(sound_id, edge, step))
     view.add_item(TrimButton(sound_id, "undo"))
     play = PlayButton(sound_id, "🔊 Play in voice")
-    play.item.row = 2
+    play.item.row = 3
     view.add_item(play)
     return view
 

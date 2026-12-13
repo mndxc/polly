@@ -16,10 +16,11 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import discord
+import numpy as np
 from discord import app_commands
 from discord.ext import voice_recv
 
-from . import activity, audio, panel, player, recorder, trigger
+from . import activity, audio, panel, picture, player, recorder, trigger
 from .library import InvalidName, Library, Sound
 
 log = logging.getLogger(__name__)
@@ -29,7 +30,7 @@ CLIP_SECONDS = 15  # what 🎬 Clip that saves; /clip can ask for 5 to 60
 # Anyone can clip straight after someone else (clips may overlap); clips are saved one at a time, in order
 VOICE_COOLDOWN_SECONDS = 3  # one person saying "clip that, clip that!" (or one phrase heard twice) makes one clip
 CAPTION_WAIT_SECONDS = 6  # how long a clip's post waits for speech still being turned into text
-TRIM_TIP = "Too long? The buttons below move its start and end."
+TRIM_TIP = "Too long? Pick where it starts and ends below."
 MESSAGE_LIMIT = 2000  # Discord's longest message
 TRIM_NOTE_ROOM = 150  # kept free in a clip's post for the "✂️ Trimmed to…" line
 TRIM_NOTE = "-# ✂️ "
@@ -80,7 +81,7 @@ class Polly(discord.Client):
             pass
 
     async def setup_hook(self) -> None:
-        self.add_dynamic_items(panel.PlayButton, panel.TrimButton)
+        self.add_dynamic_items(panel.PlayButton, panel.TrimButton, panel.TrimAtMenu)
         self.add_view(panel.StartView())
         if self.sync_commands:
             # Global commands: they don't clash with a test bot's per-server commands
@@ -205,13 +206,13 @@ class Polly(discord.Client):
         return channel if channel is not None and can_post(channel) else voice_channel
 
     async def announce(self, guild: discord.Guild, voice_channel, text: str,
-                       file: discord.File | None = None, view: discord.ui.View | None = None):
+                       files: list[discord.File] | None = None, view: discord.ui.View | None = None):
         """Post news in #clips (or the voice channel's chat). The channel it went to, or None if it failed."""
         channel = self.updates_channel(guild, voice_channel)
         if channel is None:
             return None
         try:
-            await channel.send(text, **({"file": file} if file else {}), **({"view": view} if view else {}))
+            await channel.send(text, **({"files": files} if files else {}), **({"view": view} if view else {}))
             return channel
         except (discord.HTTPException, AttributeError) as e:
             log.info("Couldn't post in %s: %s", channel, e)
@@ -342,7 +343,7 @@ class Polly(discord.Client):
         preview = folder / f"{sound.name}.mp3"
         try:
             duration = await asyncio.to_thread(make_clip, streams, start, end, lib.sound_path(guild.id, sound.id),
-                                               preview, cut)
+                                               preview, cut, lib.voices_path(guild.id, sound.id))
         except BaseException:
             lib.delete(guild.id, sound.id)
             raise
@@ -383,16 +384,17 @@ class Polly(discord.Client):
             activity.record(interaction, f"{action} → “{sound.name}” ({duration:.1f} s) in #{vc.channel}")
             news = (f"🎬 {member.mention} clipped the last {end - start:.0f} seconds{note} → "
                     f"**{sound.name}** ({duration:.1f} s). Its button is on the soundboard. {TRIM_TIP}")
+            files, view = await self.clip_post_parts(guild, sound, preview)
             posted_in = await self.announce(guild, vc.channel, await self.with_captions(guild, news, start, end),
-                                            discord.File(preview), panel.clip_buttons(sound.id))
+                                            files, view)
             tips = "Give it a name with `/rename`. Too long? Use the trim buttons under its post."
             if posted_in is not None:
                 await interaction.followup.send(f"🎬 Saved **{sound.name}** ({duration:.1f} s), posted in "
                                                 f"{posted_in.mention}. {tips}", ephemeral=True)
             else:
+                files, view = await self.clip_post_parts(guild, sound, preview)
                 await interaction.followup.send(f"🎬 Saved **{sound.name}** ({duration:.1f} s). {TRIM_TIP}",
-                                                file=discord.File(preview), view=panel.clip_buttons(sound.id),
-                                                ephemeral=True)
+                                                files=files, view=view, ephemeral=True)
         return True
 
     # --- "Polly, clip that" ---
@@ -480,8 +482,9 @@ class Polly(discord.Client):
             activity.polly(guild, f"{who} said “clip that” → “{sound.name}” ({duration:.1f} s) in #{vc.channel}")
             news = (f"🎬 {member.mention} said “clip that”: the last {end - start:.0f} seconds{note} "
                     f"→ **{sound.name}** ({duration:.1f} s). Its button is on the soundboard. {TRIM_TIP}")
+            files, view = await self.clip_post_parts(guild, sound, preview)
             await self.announce(guild, vc.channel, await self.with_captions(guild, news, start, end, cut),
-                                discord.File(preview), panel.clip_buttons(sound.id))
+                                files, view)
         await self.refresh_panels(guild)
 
     async def with_captions(self, guild: discord.Guild, news: str, start: float, end: float,
@@ -577,31 +580,71 @@ class Polly(discord.Client):
         """Trims of one sound take turns, so quick presses each build on the one before."""
         return self._trim_locks.setdefault(sound_id, asyncio.Lock())
 
+    async def clip_post_parts(self, guild: discord.Guild, sound: Sound, preview: Path,
+                              cuts: tuple[float, float] = (0.0, 0.0)) -> tuple[list[discord.File], discord.ui.View]:
+        """What goes on a clip's post: its MP3 and its picture (drawn next to the MP3), and its trim controls."""
+        lib = self.library
+        original = lib.original_path(guild.id, sound.id)
+        source = original if original.exists() else lib.sound_path(guild.id, sound.id)
+        voices = picture.load_voices(lib.voices_path(guild.id, sound.id))
+        names = {}
+        for user_id, _ in voices[1] if voices else []:
+            member = guild.get_member(user_id)
+            names[user_id] = member.display_name if member else "someone"
+        image = preview.with_suffix(".png")
+        whole = await asyncio.to_thread(draw_clip_picture, image, sound.name, source, voices, names, cuts)
+        return [discord.File(preview), discord.File(image)], panel.clip_buttons(sound.id, whole, cuts)
+
     async def trim_button_pressed(self, interaction: discord.Interaction, sound_id: int, edge: str,
                                   seconds: float) -> None:
-        """A trim button on a clip's post: move its start or end, then put the new sound on the post."""
+        """A ¼ s nudge button (or Undo trim) on a clip's post."""
+        label = "undo trim" if edge == "undo" else panel.trim_label(edge, round(seconds * 100))
+
+        def move(cuts: tuple[float, float], whole: float) -> tuple[float, float] | str:
+            new = panel.moved_cuts(cuts, edge, seconds)
+            if new != cuts:
+                return new
+            return ("It's already the whole clip." if edge == "undo" else
+                    f"The {edge} can't move any further that way: it's at the "
+                    f"{'beginning' if edge == 'start' else 'end'} of the whole clip.")
+        await self.retrim_post(interaction, sound_id, f"{label} button", move)
+
+    async def trim_menu_chosen(self, interaction: discord.Interaction, sound_id: int, edge: str, at: float) -> None:
+        """A time picked in the "Starts at" or "Ends at" menu on a clip's post."""
+        def move(cuts: tuple[float, float], whole: float) -> tuple[float, float] | str:
+            new = (round(at, 2), cuts[1]) if edge == "start" else (cuts[0], round(max(0.0, whole - at), 2))
+            if whole - new[0] - new[1] < 0.2:
+                return (f"That's after where it ends ({panel.seconds_label(whole - cuts[1])}): move the end first."
+                        if edge == "start" else
+                        f"That's before where it starts ({panel.seconds_label(cuts[0])}): move the start first.")
+            return new
+        await self.retrim_post(interaction, sound_id, f"{edge} at {at:g} s menu", move)
+
+    async def retrim_post(self, interaction: discord.Interaction, sound_id: int, what: str, move) -> None:
+        """Trim a clip from its post: `move(cuts, whole length)` gives the new cuts, or why not.
+        Then put the new sound, picture and controls on the post."""
         sound = self.library.get(interaction.guild_id or 0, sound_id)
-        if sound is None:
+        if sound is None or interaction.guild is None:
             await say(interaction, "That sound has been deleted.")
             return
-        label = "undo trim" if edge == "undo" else panel.trim_label(edge, round(seconds * 100))
-        action = f"trim “{sound.name}” ({label} button)"
+        action = f"trim “{sound.name}” ({what})"
         await interaction.response.defer()  # Polly will update this post
-        async with self.trim_lock(sound_id):
-            cuts = self.library.cuts(sound_id)
-            new = panel.moved_cuts(cuts, edge, seconds)
-            if new == cuts:
-                await refuse(interaction, action, "It's already the whole clip." if edge == "undo" else
-                             f"The {edge} can't move any further that way: it's at the "
-                             f"{'beginning' if edge == 'start' else 'end'} of the whole clip.")
+        async with self.trim_lock(sound_id):  # quick presses take turns, each building on the last
+            lib = self.library
+            original = lib.original_path(sound.guild_id, sound.id)
+            whole = audio.wav_seconds(original if original.exists() else lib.sound_path(sound.guild_id, sound.id))
+            cuts = lib.cuts(sound_id)
+            new = move(cuts, whole)
+            if isinstance(new, str):
+                await refuse(interaction, action, new)
                 return
             with tempfile.TemporaryDirectory() as tmp:
                 preview = Path(tmp) / f"{sound.name}.mp3"
                 try:
                     duration, whole = await self._apply_trim(sound, *new, preview)
+                    files, view = await self.clip_post_parts(interaction.guild, sound, preview, new)
                 except audio.AudioError:
-                    await refuse(interaction, action, f"That would leave almost nothing of **{sound.name}**. "
-                                                      "Move the other end back a little first.")
+                    await refuse(interaction, action, f"That would leave almost nothing of **{sound.name}**.")
                     return
                 except Exception:
                     log.exception("Trimming failed")
@@ -614,7 +657,7 @@ class Polly(discord.Client):
                     f"of the whole {whole:.1f} s. Play the sound above to hear it.")
                 content = with_trim_note(interaction.message.content if interaction.message else "", note)
                 try:
-                    await interaction.edit_original_response(content=content, attachments=[discord.File(preview)])
+                    await interaction.edit_original_response(content=content, attachments=files, view=view)
                 except discord.HTTPException as e:
                     log.info("Couldn't update the clip's post: %s", e)
                     await interaction.followup.send(f"✂️ **{sound.name}** is now {duration:.1f} s.",
@@ -767,30 +810,53 @@ def can_post(channel: discord.TextChannel) -> bool:
 
 
 def make_clip(streams: list[tuple[int, list[recorder.Packet]]], start: float, end: float, destination: Path,
-              preview: Path, cut: tuple[int, float] | None = None) -> float:
+              preview: Path, cut: tuple[int, float] | None = None, voices: Path | None = None) -> float:
     """Decode, mix, trim silence and level a clip; save it and an MP3 preview. Returns its length in seconds.
-    `cut` (person, moment Whisper says their "clip that" starts) mutes that person from the phrase on."""
-    samples = mix_without_phrase(
+    `cut` (person, moment Whisper says their "clip that" starts) mutes that person from the phrase on.
+    `voices`: where to save how loud each person was, for the clip's picture."""
+    tracks = render_voices(
         lambda chosen: recorder.render(chosen, start, end, discord.opus.Decoder), streams, start, cut)
-    trimmed = audio.trim_silence(samples)
-    if trimmed is None:
+    samples = mix(tracks, lambda: recorder.render([], start, end, discord.opus.Decoder))
+    bounds = audio.silence_bounds(samples)
+    if bounds is None:
         raise audio.AudioError("Nobody said anything.")
-    leveled, _ = audio.level(trimmed)
+    first, last = bounds
+    leveled, _ = audio.level(samples[first:last])
     audio.write_wav(destination, leveled)
     audio.write_mp3(preview, leveled)
+    if voices is not None:
+        talking = [(who, picture.levels(track[first:last])) for who, track in tracks]
+        picture.save_voices(voices, [(who, lv) for who, lv in talking if max(lv, default=0) > 0])
     return len(leveled) / audio.SAMPLE_RATE
+
+
+def render_voices(render, streams: list[tuple[int, list[recorder.Packet]]], start: float,
+                  cut: tuple[int, float] | None) -> list[tuple[int, np.ndarray]]:
+    """Each person's audio on its own, in the order they appear, with the person in `cut` muted from where
+    their "clip that" really starts. Everyone else is kept, even while they say it."""
+    by_person: dict[int, list[list[recorder.Packet]]] = {}
+    for who, packets in streams:
+        by_person.setdefault(who, []).append(packets)
+    tracks = []
+    for who, packet_lists in by_person.items():
+        track = render(packet_lists)
+        if cut is not None and who == cut[0]:
+            track = audio.mute_from(track, audio.phrase_start(track, cut[1] - start))
+        tracks.append((who, track))
+    return tracks
+
+
+def mix(tracks: list[tuple[int, np.ndarray]], silence) -> np.ndarray:
+    """Everyone's tracks added together (`silence()` when there are none)."""
+    if not tracks:
+        return silence()
+    return sum((track for _, track in tracks[1:]), tracks[0][1])
 
 
 def mix_without_phrase(render, streams: list[tuple[int, list[recorder.Packet]]], start: float,
                        cut: tuple[int, float] | None):
-    """Everyone's audio mixed, with the person in `cut` muted from where their "clip that" really starts.
-    Everyone else is kept, even while they say it."""
-    if cut is None:
-        return render([packets for _, packets in streams])
-    user_id, phrase_from = cut
-    others = render([packets for who, packets in streams if who != user_id])
-    theirs = render([packets for who, packets in streams if who == user_id])
-    return others + audio.mute_from(theirs, audio.phrase_start(theirs, phrase_from - start))
+    """Everyone's audio mixed, with the person in `cut` muted from where their "clip that" really starts."""
+    return mix(render_voices(render, streams, start, cut), lambda: render([]))
 
 
 def check_window(whisper: trigger.Transcriber, window: trigger.Window) -> tuple[list[trigger.Word], float]:
@@ -826,6 +892,21 @@ def add_captions(news: str, lines: list[tuple[str, str]]) -> str:
             return text + "\n> …"
         text += line
     return text
+
+
+def draw_clip_picture(image: Path, title: str, source: Path,
+                      voices: tuple[float, list[tuple[int, list[float]]]] | None, names: dict[int, str],
+                      cuts: tuple[float, float]) -> float:
+    """Draw a sound's picture: a row per person if their levels were saved, else one row from the sound.
+    Returns the whole (untrimmed) sound's length."""
+    whole = audio.wav_seconds(source)
+    if voices is not None and voices[1]:
+        step, by_person = voices
+        rows = picture.rows_for_picture([(names.get(u, "someone"), lv) for u, lv in by_person])
+    else:
+        step, rows = picture.STEP, [("", picture.levels(audio.decode(source)))]
+    picture.draw(image, title, rows, step, whole, cuts[0], whole - cuts[1])
+    return whole
 
 
 def with_trim_note(content: str, note: str | None) -> str:

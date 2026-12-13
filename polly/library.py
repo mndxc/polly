@@ -110,6 +110,10 @@ class Library:
     def original_path(self, guild_id: int, sound_id: int) -> Path:
         return self.data_dir / "sounds" / str(guild_id) / f"{sound_id}.original.wav"
 
+    def voices_path(self, guild_id: int, sound_id: int) -> Path:
+        """How loud each person was in a clip, for its picture (see picture.py)."""
+        return self.data_dir / "sounds" / str(guild_id) / f"{sound_id}.voices.json"
+
     def next_clip_name(self, guild_id: int) -> str:
         """"clip 1", "clip 2"…: one more than the highest number in use."""
         rows = self.db.execute("SELECT name FROM sounds WHERE guild_id = ? AND name LIKE 'clip %'", (guild_id,))
@@ -167,6 +171,7 @@ class Library:
         self.db.commit()
         self.sound_path(guild_id, sound_id).unlink(missing_ok=True)
         self.original_path(guild_id, sound_id).unlink(missing_ok=True)
+        self.voices_path(guild_id, sound_id).unlink(missing_ok=True)
 
     def cuts(self, sound_id: int) -> tuple[float, float]:
         """Seconds cut off the (untrimmed) sound's start and end: (0, 0) if it isn't trimmed."""

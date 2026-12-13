@@ -69,16 +69,28 @@ def test_trim_buttons_move_start_and_end():
     assert panel.moved_cuts((2, 3), "undo", 0) == (0, 0)
 
 
-async def test_clip_buttons_fit_discord_limits():
-    view = panel.clip_buttons(42)
-    ids = [b.item.custom_id for b in view.children]
+async def test_clip_controls_fit_discord_limits():
+    view = panel.clip_buttons(42, 15.0, (3.5, 2.5))
+    ids = [c.item.custom_id for c in view.children]
     assert len(set(ids)) == len(ids) and all(len(i) <= 100 for i in ids)
-    rows = [b.item.row for b in view.children]
-    assert all(rows.count(r) <= 5 for r in set(rows))
-    labels = [b.item.label for b in view.children]
-    assert "Start 1 s ▶" in labels and "End ◀ 3 s" in labels and "↩️ Undo trim" in labels
+    rows = [c.item.row for c in view.children]
+    assert rows == [0, 1, 2, 2, 2, 2, 3, 3]
+    menus = [c for c in view.children if isinstance(c, panel.TrimAtMenu)]
+    assert [m.item.placeholder.split("  ")[0] for m in menus] == ["Starts at 3.5 s", "Ends at 12.5 s"]
+    assert all(len(m.item.options) <= 25 for m in menus)
     import re
-    for b in view.children:
-        if isinstance(b, panel.TrimButton):
-            m = re.fullmatch(panel.TRIM_ID_PATTERN, b.item.custom_id)
-            assert (int(m["sound_id"]), m["edge"], int(m["step"])) == (42, b.edge, b.step)
+    for c in view.children:
+        if isinstance(c, panel.TrimButton):
+            m = re.fullmatch(panel.TRIM_ID_PATTERN, c.item.custom_id)
+            assert (int(m["sound_id"]), m["edge"], int(m["step"])) == (42, c.edge, c.step)
+        if isinstance(c, panel.TrimAtMenu):
+            m = re.fullmatch(panel.TRIM_AT_ID_PATTERN, c.item.custom_id)
+            assert (int(m["sound_id"]), m["edge"]) == (42, c.edge)
+
+
+def test_menu_times():
+    assert panel.trim_choices(15.0, "start") == [x / 2 for x in range(25)]  # 0 to 12 s
+    assert panel.trim_choices(15.0, "end") == [x / 2 for x in range(6, 31)]  # 3 to 15 s
+    assert panel.trim_choices(4.3, "start")[:3] == [0.0, 0.5, 1.0] and panel.trim_choices(4.3, "end")[-1] == 4.3
+    long = panel.trim_choices(60.0, "end")
+    assert len(long) <= 25 and long[-1] == 60.0 and long[-2] == 57.5
