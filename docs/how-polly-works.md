@@ -10,14 +10,14 @@ Red marks the clipping path. Saying "clip that" and pressing the button lead to 
 
 1. **Someone says "clip that".** No need to say "Polly" first. "Flip that" also counts, because Whisper (the speech recognition) sometimes mishears it.
 2. **Whisper hears it.** Each person's speech is checked separately, so talking over each other doesn't confuse it. A check takes 0.3–0.5 seconds.
-3. **Polly saves the last 30 seconds.** The clip is named *clip 1*, *clip 2*… and posted in the voice channel's chat with an MP3 to listen to.
+3. **Polly saves the last 30 seconds.** The clip is named *clip 1*, *clip 2*… and posted in the **#clips** channel with an MP3 to listen to.
 4. **Its button appears** on the soundboard. `/rename` names it, `/trim` shortens it.
 
 Measured in the test server: a clip was posted 1.2 seconds after a pause, or 2.6–3.2 seconds when said mid-sentence. If one person says it twice within 10 seconds, they get one clip, and two people saying it at once also get one.
 
 ## It joins and leaves by itself
 
-When someone joins voice, Polly joins the busiest voice channel (never the AFK one) and posts a short notice saying it's listening. When only bots are left, it leaves. `/autojoin off` stops this, and `/join` or `/leave` do it by hand.
+When someone joins voice, Polly joins the busiest voice channel (never the AFK one) and posts a short notice in #clips saying it's listening. When only bots are left, it leaves. `/autojoin off` stops this, and `/join` or `/leave` do it by hand.
 
 ## Audio is forgotten after 60 seconds
 
@@ -25,7 +25,7 @@ Polly keeps the compressed audio in memory only and saves nothing until someone 
 
 ## The soundboard is a channel of buttons
 
-`/panel` posts a start message with **Add a sound**, **Stop** and **How to use** buttons, then the sounds A to Z, 25 to a message. Anything else posted in that channel disappears after a minute, so it stays tidy. Polly's announcements go to the voice channel's chat instead.
+The **#soundboard** channel has a start message with **Clip that**, **Add a sound**, **Stop** and **How to use** buttons, then a button for every sound, clips and uploads alike, A to Z and 25 to a message. Polly puts it there by itself, and adds each new sound's button straight away. Anything else posted in that channel disappears after a minute, so it stays tidy. Polly's news (new clips, new sounds, "I'm listening") goes to **#clips** instead. A server without a #clips channel gets it in the voice channel's chat.
 
 ## Polly runs on a Mac that stays on
 
@@ -41,7 +41,7 @@ The real Polly runs all the time on the owner's Mac: it starts when the Mac does
 | `/upload` | Add a sound file (the **Add a sound** button does the same) |
 | `/play`, `/stop` | Play a sound by name, or stop the one playing |
 | `/sounds` | List all sounds |
-| `/panel` | Post the soundboard in this channel |
+| `/panel` | Post the soundboard in this channel (Polly does this in #soundboard by itself) |
 | `/join`, `/leave` | Bring Polly into your voice channel, or send it away |
 | `/autojoin`, `/voiceclip` | Turn auto-joining or the spoken "clip that" on or off |
 | `/privacy` | Choose whether your voice can be in clips |

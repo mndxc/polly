@@ -7,6 +7,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import shutil
 import signal
 import tempfile
@@ -29,9 +30,11 @@ ALREADY_CLIPPED_SECONDS = 3  # two people pressing Clip that at once make one cl
 VOICE_COOLDOWN_SECONDS = 10  # one person saying "clip that, clip that!" makes one clip
 
 TIDY_AFTER_SECONDS = 60  # how long other messages stay below the soundboard before Polly removes them
+CLIPS_CHANNEL = "clips"  # Polly posts new clips and sounds in the text channel with this name
+SOUNDBOARD_CHANNEL = "soundboard"  # and puts the soundboard there by itself if a server has none yet
 
 LISTENING_NOTICE = (
-    "🎙️ Polly is listening in this channel so you can clip funny moments. It only remembers the last "
+    "🎙️ Polly is listening in {channel} so you can clip funny moments. It only remembers the last "
     "60 seconds, and nothing is saved unless someone says **“Polly, clip that”** or presses **🎬 Clip that**. "
     "Don't want to be in clips? Type `/privacy`."
 )
@@ -111,11 +114,32 @@ class Polly(discord.Client):
             for guild in self.guilds:  # so new buttons and wording show up without running /panel again
                 try:
                     await self.refresh_panels(guild)
+                    await self.set_up_soundboard(guild)
                 except discord.HTTPException as e:
                     log.warning("Couldn't update the soundboard in %s: %s", guild.name, e)
                 self._background(self.tidy_all(guild))
         for guild in self.guilds:  # people may already be in voice when Polly starts
             self._background(self.follow_people(guild))
+
+    async def on_guild_join(self, guild: discord.Guild) -> None:
+        try:
+            await self.set_up_soundboard(guild)
+        except discord.HTTPException as e:
+            log.warning("Couldn't post the soundboard in %s: %s", guild.name, e)
+
+    async def set_up_soundboard(self, guild: discord.Guild) -> None:
+        """A server with no soundboard yet gets one in its #soundboard channel, if it has one."""
+        if self.library.panels(guild.id):
+            return  # it has one already (maybe somewhere else, by /panel): leave it be
+        channel = find_text_channel(guild, SOUNDBOARD_CHANNEL)
+        if channel is None or not can_post(channel):
+            return
+        await self.post_panel(channel, guild, tidy=True)
+        log.info("Posted the soundboard in #%s in %s", channel, guild.name)
+        activity.polly(guild, f"posted the soundboard in #{channel} by itself")
+        if not channel.permissions_for(guild.me).manage_messages:
+            log.warning("Give Polly the Manage Messages permission in #%s (%s) so it can keep it tidy",
+                        channel, guild.name)
 
     # --- keeping the soundboard channel tidy ---
 
@@ -162,16 +186,24 @@ class Polly(discord.Client):
             except discord.HTTPException as e:
                 log.warning("Couldn't tidy #%s: %s", channel, e)
 
-    async def announce(self, channel, text: str, file: discord.File | None = None) -> bool:
-        """Tell the people in a voice call, in that voice channel's own chat. False if that didn't work."""
+    def updates_channel(self, guild: discord.Guild, voice_channel=None):
+        """Where Polly posts its news (new clips, new sounds, "I'm listening"): the #clips text channel,
+        or, if the server has none Polly can post in, the voice channel's own chat."""
+        channel = find_text_channel(guild, CLIPS_CHANNEL)
+        return channel if channel is not None and can_post(channel) else voice_channel
+
+    async def announce(self, guild: discord.Guild, voice_channel, text: str,
+                       file: discord.File | None = None):
+        """Post news in #clips (or the voice channel's chat). The channel it went to, or None if it failed."""
+        channel = self.updates_channel(guild, voice_channel)
         if channel is None:
-            return False
+            return None
         try:
             await channel.send(text, **({"file": file} if file else {}))
-            return True
+            return channel
         except (discord.HTTPException, AttributeError) as e:
             log.info("Couldn't post in %s: %s", channel, e)
-            return False
+            return None
 
     async def on_interaction(self, interaction: discord.Interaction) -> None:
         # Every button press and command that reaches Polly, so "nothing happened" can be told apart from "never arrived"
@@ -265,14 +297,8 @@ class Polly(discord.Client):
         buffer.leave_out(self.library.left_out(guild.id))
         recorder.listen(vc, buffer)
         activity.polly(guild, f"started listening in #{vc.channel}")
-        self._background(self.announce(vc.channel, LISTENING_NOTICE))
+        self._background(self.announce(guild, vc.channel, LISTENING_NOTICE.format(channel=vc.channel.mention)))
         return True
-
-    async def _post_listening_notice(self, channel) -> None:
-        try:  # in the voice channel's own text chat, so the people in the call see it
-            await channel.send(LISTENING_NOTICE)
-        except (discord.HTTPException, AttributeError) as e:
-            log.info("Couldn't post the listening notice in %s: %s", channel, e)
 
     async def clip(self, interaction: discord.Interaction, seconds: int, via: str) -> None:
         """Save the last `seconds` of the call as a new sound."""
@@ -345,16 +371,16 @@ class Polly(discord.Client):
                 return
             activity.record(interaction, f"{action} → “{sound.name}” ({duration:.1f} s) in #{vc.channel}")
             note = "" if heard_for >= seconds else f" (Polly had only been listening for {heard_for:.0f} s)"
-            told_call = await self.announce(
-                vc.channel,
+            posted_in = await self.announce(
+                guild, vc.channel,
                 f"🎬 {member.mention} clipped the last {min(seconds, heard_for):.0f} seconds{note} → "
                 f"**{sound.name}** ({duration:.1f} s). Its button is on the soundboard.",
                 discord.File(preview),
             )
             tips = "Give it a name with `/rename`. Too long? `/trim` cuts seconds off the start or end."
-            if told_call:
+            if posted_in is not None:
                 await interaction.followup.send(f"🎬 Saved **{sound.name}** ({duration:.1f} s), posted in "
-                                                f"{vc.channel.mention}'s chat. {tips}", ephemeral=True)
+                                                f"{posted_in.mention}. {tips}", ephemeral=True)
             else:
                 await interaction.followup.send(f"🎬 Saved **{sound.name}** ({duration:.1f} s). {tips}",
                                                 file=discord.File(preview), ephemeral=True)
@@ -432,7 +458,7 @@ class Polly(discord.Client):
                 activity.polly(guild, f"{who} said “clip that” → “{sound.name}” ({duration:.1f} s) in #{vc.channel}")
                 note = "" if heard_for >= CLIP_SECONDS else f" (Polly had only been listening for {heard_for:.0f} s)"
                 await self.announce(
-                    vc.channel,
+                    guild, vc.channel,
                     f"🎬 {member.mention} said “clip that”: the last {min(CLIP_SECONDS, heard_for):.0f} seconds{note} "
                     f"→ **{sound.name}** ({duration:.1f} s). Its button is on the soundboard. "
                     f"`/rename` names it, `/trim` shortens it.",
@@ -620,8 +646,27 @@ class Polly(discord.Client):
                                         f"Its button is on the soundboard.", ephemeral=True)
         voice = getattr(interaction.user, "voice", None)
         if voice and voice.channel:  # let the people in the call know
-            await self.announce(voice.channel, f"🔊 {interaction.user.mention} added **{sound.name}** to the soundboard.")
+            await self.announce(interaction.guild, voice.channel, f"🔊 {interaction.user.mention} added **{sound.name}** to the soundboard.")
         await self.refresh_panels(interaction.guild)
+
+
+def channel_key(name: str) -> str:
+    """A channel name with only its letters, so "#clips", "🎬-clips" and "Clips" all match "clips"."""
+    return re.sub(r"[^a-z]", "", name.casefold())
+
+
+def find_text_channel(guild: discord.Guild, name: str) -> discord.TextChannel | None:
+    """The server's text channel called `name` (ignoring case, emoji and dashes), if it has one."""
+    for channel in guild.text_channels:  # in the order they're listed in Discord
+        if channel_key(channel.name) == name:
+            return channel
+    return None
+
+
+def can_post(channel: discord.TextChannel) -> bool:
+    me = channel.guild.me
+    perms = channel.permissions_for(me)
+    return perms.view_channel and perms.send_messages and perms.attach_files
 
 
 def make_clip(streams: list[list[recorder.Packet]], start: float, end: float, destination: Path,
