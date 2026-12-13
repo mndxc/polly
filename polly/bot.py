@@ -30,7 +30,7 @@ CLIP_SECONDS = 15  # what 🎬 Clip that saves; /clip can ask for 5 to 60
 # Anyone can clip straight after someone else (clips may overlap); clips are saved one at a time, in order
 VOICE_COOLDOWN_SECONDS = 3  # one person saying "clip that, clip that!" (or one phrase heard twice) makes one clip
 CAPTION_WAIT_SECONDS = 6  # how long a clip's post waits for speech still being turned into text
-TRIM_TIP = "Too long? Pick where it starts and ends below."
+TRIM_TIP = "Too long? Pick where it starts and ends below. **✏️ Rename** gives it a better name."
 MESSAGE_LIMIT = 2000  # Discord's longest message
 TRIM_NOTE_ROOM = 150  # kept free in a clip's post for the "✂️ Trimmed to…" line
 TRIM_NOTE = "-# ✂️ "
@@ -81,7 +81,7 @@ class Polly(discord.Client):
             pass
 
     async def setup_hook(self) -> None:
-        self.add_dynamic_items(panel.PlayButton, panel.TrimButton, panel.TrimAtMenu)
+        self.add_dynamic_items(panel.PlayButton, panel.TrimButton, panel.TrimAtMenu, panel.RenameButton)
         self.add_view(panel.StartView())
         if self.sync_commands:
             # Global commands: they don't clash with a test bot's per-server commands
@@ -387,7 +387,7 @@ class Polly(discord.Client):
             files, view = await self.clip_post_parts(guild, sound, preview)
             posted_in = await self.announce(guild, vc.channel, await self.with_captions(guild, news, start, end),
                                             files, view)
-            tips = "Give it a name with `/rename`. Too long? Use the trim buttons under its post."
+            tips = "Give it a name with **✏️ Rename** under its post. Too long? Use the trim buttons there too."
             if posted_in is not None:
                 await interaction.followup.send(f"🎬 Saved **{sound.name}** ({duration:.1f} s), posted in "
                                                 f"{posted_in.mention}. {tips}", ephemeral=True)
@@ -662,6 +662,60 @@ class Polly(discord.Client):
                     log.info("Couldn't update the clip's post: %s", e)
                     await interaction.followup.send(f"✂️ **{sound.name}** is now {duration:.1f} s.",
                                                     file=discord.File(preview), ephemeral=True)
+
+    # --- renaming ---
+
+    async def rename_sound(self, interaction: discord.Interaction, sound: Sound, new_name: str) -> str | None:
+        """Rename a sound and update the soundboard. The new name, or None if refused (the person is told why)."""
+        action = f"rename “{sound.name}” → “{new_name}”"
+        try:
+            new_name = self.library.rename(sound.guild_id, sound.id, new_name)
+        except InvalidName as e:
+            await refuse(interaction, action, f"{e} Try another name.")
+            return None
+        activity.record(interaction, action)
+        return new_name
+
+    async def rename_button_pressed(self, interaction: discord.Interaction, sound_id: int) -> None:
+        """✏️ Rename on a clip's post: open the form with the current name filled in."""
+        sound = self.library.get(interaction.guild_id or 0, sound_id)
+        if sound is None:
+            await say(interaction, "That sound has been deleted.")
+            return
+        await interaction.response.send_modal(panel.RenameForm(sound_id, sound.name))
+
+    async def rename_from_post(self, interaction: discord.Interaction, sound_id: int, new_name: str) -> None:
+        """The rename form was sent: rename the sound, then put the new name on the post and the soundboard."""
+        sound = self.library.get(interaction.guild_id or 0, sound_id)
+        if sound is None or interaction.guild is None:
+            await say(interaction, "That sound has been deleted.")
+            return
+        old = sound.name
+        if " ".join(new_name.split()) == old:
+            await interaction.response.defer()  # nothing changed
+            return
+        renamed = await self.rename_sound(interaction, sound, new_name)
+        if renamed is None:
+            return
+        await interaction.response.defer()  # Polly will update this post
+        sound = self.library.get(sound.guild_id, sound_id) or sound
+        message = interaction.message
+        if message is not None:
+            with tempfile.TemporaryDirectory() as tmp:
+                preview = Path(tmp) / f"{renamed}.mp3"
+                try:
+                    async with self.trim_lock(sound_id):
+                        samples = await asyncio.to_thread(audio.decode, self.library.sound_path(sound.guild_id, sound_id))
+                        await asyncio.to_thread(audio.write_mp3, preview, samples)
+                        files, view = await self.clip_post_parts(interaction.guild, sound, preview,
+                                                                 self.library.cuts(sound_id))
+                    content = message.content.replace(f"**{old}**", f"**{renamed}**", 1)
+                    await interaction.edit_original_response(content=content, attachments=files, view=view)
+                except Exception as e:  # the rename itself worked: just say so
+                    log.info("Couldn't update the clip's post after renaming: %s", e)
+        await interaction.followup.send(f"✏️ Renamed **{old}** to **{renamed}**. Its soundboard button has the new name.",
+                                        ephemeral=True)
+        await self.refresh_panels(interaction.guild)
 
     # --- panels ---
 
@@ -1024,14 +1078,11 @@ def add_commands(bot: Polly) -> None:
         sound = await find_or_say(interaction, name, "rename")
         if sound is None:
             return
-        action = f"rename “{sound.name}” → “{new_name}”"
-        try:
-            new_name = lib.rename(sound.guild_id, sound.id, new_name)
-        except InvalidName as e:
-            await refuse(interaction, action, str(e))
+        old = sound.name
+        new_name = await bot.rename_sound(interaction, sound, new_name)
+        if new_name is None:
             return
-        activity.record(interaction, action)
-        await interaction.response.send_message(f"Renamed **{sound.name}** to **{new_name}**.", ephemeral=True)
+        await interaction.response.send_message(f"Renamed **{old}** to **{new_name}**.", ephemeral=True)
         await bot.refresh_panels(interaction.guild)  # type: ignore[arg-type]
 
     @tree.command(description="Delete a sound (the person who added it, or someone who can manage the server)")

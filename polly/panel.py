@@ -16,6 +16,8 @@ from typing import TYPE_CHECKING
 
 import discord
 
+from .library import MAX_NAME_LENGTH
+
 if TYPE_CHECKING:
     from .library import Sound
 
@@ -35,6 +37,9 @@ TRIM_STEPS = [("start", -25), ("start", 25), ("end", -25), ("end", 25)]
 TRIM_AT_ID = "polly:trimat:{sound_id}:{edge}"
 TRIM_AT_ID_PATTERN = r"polly:trimat:(?P<sound_id>[0-9]+):(?P<edge>start|end)"
 MENU_CHOICES = 25  # Discord's most per menu
+RENAME_ID = "polly:rename:{sound_id}"
+RENAME_ID_PATTERN = r"polly:rename:(?P<sound_id>[0-9]+)"
+
 
 
 def pages(sounds: list[Sound], size: int = PAGE_SIZE) -> list[list[Sound]]:
@@ -135,12 +140,45 @@ class TrimAtMenu(discord.ui.DynamicItem[discord.ui.Select], template=TRIM_AT_ID_
             interaction, self.sound_id, self.edge, float(values[0]))
 
 
+class RenameButton(discord.ui.DynamicItem[discord.ui.Button], template=RENAME_ID_PATTERN):
+    """✏️ Rename on a clip's post: opens a form to give its soundboard button a better name."""
+
+    def __init__(self, sound_id: int):
+        super().__init__(
+            discord.ui.Button(label="✏️ Rename", style=discord.ButtonStyle.success,
+                              custom_id=RENAME_ID.format(sound_id=sound_id), row=3)
+        )
+        self.sound_id = sound_id
+
+    @classmethod
+    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Button, match: re.Match[str], /):
+        return cls(int(match["sound_id"]))
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await interaction.client.rename_button_pressed(interaction, self.sound_id)  # type: ignore[attr-defined]
+
+
+class RenameForm(discord.ui.Modal, title="Rename this clip"):
+    """The pop-up form behind ✏️ Rename, with the current name filled in."""
+
+    def __init__(self, sound_id: int, current: str):
+        super().__init__()
+        self.sound_id = sound_id
+        self.new_name = discord.ui.TextInput(label="Button name", default=current[:MAX_NAME_LENGTH],
+                                             max_length=MAX_NAME_LENGTH, placeholder="e.g. bruh")
+        self.add_item(self.new_name)
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        await interaction.client.rename_from_post(  # type: ignore[attr-defined]
+            interaction, self.sound_id, self.new_name.value)
+
+
 def seconds_label(x: float) -> str:
     return f"{round(x, 2):g} s"
 
 
 def clip_buttons(sound_id: int, whole: float, cuts: tuple[float, float] = (0.0, 0.0)) -> discord.ui.View:
-    """The controls under a clip's post: "Starts at" and "Ends at" menus, ¼ s nudges, undo, play in voice."""
+    """The controls under a clip's post: "Starts at" and "Ends at" menus, ¼ s nudges, undo, play in voice, rename."""
     view = discord.ui.View(timeout=None)
     view.add_item(TrimAtMenu(sound_id, "start", whole, cuts[0]))
     view.add_item(TrimAtMenu(sound_id, "end", whole, whole - cuts[1]))
@@ -150,6 +188,7 @@ def clip_buttons(sound_id: int, whole: float, cuts: tuple[float, float] = (0.0, 
     play = PlayButton(sound_id, "🔊 Play in voice")
     play.item.row = 3
     view.add_item(play)
+    view.add_item(RenameButton(sound_id))
     return view
 
 
@@ -211,7 +250,7 @@ HELP_TEXT = """\
 **Clip that**
 1. Say **“Polly, clip that”** out loud, or press **🎬 Clip that** (or type `/clip`). Polly is already in your voice channel: it joins when you do.
 2. The last 15 seconds of the call become a new sound called *clip 1*, *clip 2*… Quiet bits at the start and end are cut off.
-3. Too long? Its post in #clips has a picture of how loud each person is over the clip. Pick a time in **Starts at** and **Ends at**, and fine-tune with the ¼ s buttons; the picture and the sound on the post update so you can listen. **↩️ Undo trim** brings back the whole clip. Give it a better name with `/rename`.
+3. Too long? Its post in #clips has a picture of how loud each person is over the clip. Pick a time in **Starts at** and **Ends at**, and fine-tune with the ¼ s buttons; the picture and the sound on the post update so you can listen. **↩️ Undo trim** brings back the whole clip. **✏️ Rename** gives its button a better name.
 It only remembers the last 60 seconds, and nothing is saved unless someone clips. The “clip that” itself is left out, and the post shows who said what. `/privacy` leaves you out of clips. `/voiceclip off` stops “clip that” from working in this server.
 
 **Add a sound**

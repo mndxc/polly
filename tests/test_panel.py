@@ -74,7 +74,7 @@ async def test_clip_controls_fit_discord_limits():
     ids = [c.item.custom_id for c in view.children]
     assert len(set(ids)) == len(ids) and all(len(i) <= 100 for i in ids)
     rows = [c.item.row for c in view.children]
-    assert rows == [0, 1, 2, 2, 2, 2, 3, 3]
+    assert rows == [0, 1, 2, 2, 2, 2, 3, 3, 3]
     menus = [c for c in view.children if isinstance(c, panel.TrimAtMenu)]
     assert [m.item.placeholder.split("  ")[0] for m in menus] == ["Starts at 3.5 s", "Ends at 12.5 s"]
     assert all(len(m.item.options) <= 25 for m in menus)
@@ -83,6 +83,8 @@ async def test_clip_controls_fit_discord_limits():
         if isinstance(c, panel.TrimButton):
             m = re.fullmatch(panel.TRIM_ID_PATTERN, c.item.custom_id)
             assert (int(m["sound_id"]), m["edge"], int(m["step"])) == (42, c.edge, c.step)
+        if isinstance(c, panel.RenameButton):
+            assert int(re.fullmatch(panel.RENAME_ID_PATTERN, c.item.custom_id)["sound_id"]) == 42
         if isinstance(c, panel.TrimAtMenu):
             m = re.fullmatch(panel.TRIM_AT_ID_PATTERN, c.item.custom_id)
             assert (int(m["sound_id"]), m["edge"]) == (42, c.edge)
