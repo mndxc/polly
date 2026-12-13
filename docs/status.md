@@ -2,6 +2,14 @@
 
 Newest first. Update this at the end of each work session so the other developer (and their Claude) can pick up where things stand.
 
+## 2026-12-12: Updates no longer leave the real Polly off (owner)
+**Done**
+- `tools/live.py update` now restarts Polly in place (`launchctl kickstart -k`) when its launch settings haven't changed, so it never drops off macOS's list. When they have changed, it waits for the old Polly to finish stopping (it gets up to 20 s to leave voice) before starting it again, and retries the start up to 5 times. That wait was the cause of the "error 5" that left Polly off.
+- Tested on the real Polly: `update` (restart in place) and `start` (full stop and start) both brought it back within seconds.
+
+**Next**
+- The two-person "clip that" test and watching for false clips, then milestone 3 is done.
+
 ## 2026-12-12: Planning decisions and a "How Polly works" page (owner)
 **Done**
 - Decisions 0012 (stay a Discord bot, use Discord's own soundboard alongside Polly's), 0013 (owner builds alone, collaborator advises) and 0014 (just "clip that", no "Polly" needed).
