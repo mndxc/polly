@@ -2,6 +2,16 @@
 
 Newest first. Update this at the end of each work session so the other developer (and their Claude) can pick up where things stand.
 
+## 2026-12-12: Clip news in #clips, soundboard sets itself up (owner)
+**Done**
+- **Polly's news goes to `#clips`** (decision 0015): new clips (said or pressed), uploads and the "listening" notice. Falls back to the voice channel's chat if the server has no `#clips` Polly can post in.
+- **Soundboard sets itself up:** a server with no soundboard gets one in `#soundboard` when Polly starts or joins the server. Found that the real Polly had never had a soundboard posted (nobody had run `/panel` for it), which is why `#soundboard` was empty though it had 4 clips.
+- Tested with Polly Test on a copy of its data: it posted the soundboard in Polly Lab's `#soundboard` by itself (start message + a button for each of its 7 clips and uploads) and can post in `#clips`. Its test messages were deleted afterwards. Not tested: a real clip landing in `#clips` (needs voice, and the real Polly was in Polly Lab).
+
+**Next**
+- Ship, then `python tools/live.py update`: the real Polly should post its soundboard in `#soundboard` on restart. Check its next clip lands in `#clips`.
+- Give the real Polly (and Polly Test) **Manage Messages** in `#soundboard`, so it stays tidy.
+
 ## 2026-12-12: Updates no longer leave the real Polly off (owner)
 **Done**
 - `tools/live.py update` now restarts Polly in place (`launchctl kickstart -k`) when its launch settings haven't changed, so it never drops off macOS's list. When they have changed, it waits for the old Polly to finish stopping (it gets up to 20 s to leave voice) before starting it again, and retries the start up to 5 times. That wait was the cause of the "error 5" that left Polly off.

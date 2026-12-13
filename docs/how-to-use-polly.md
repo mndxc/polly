@@ -23,7 +23,7 @@ If you press another sound while one is playing, the new one replaces the old on
 
 1. Polly is already in your voice channel: it joins by itself when you do.
 2. When something funny happens, just say **“Polly, clip that”**. (Plain “clip that” works too.) Or press **🎬 Clip that** on the soundboard.
-3. A moment later Polly posts the clip, for example *clip 3*, in the voice channel's chat, with a little player so you can listen to it first. Its button is on the soundboard too.
+3. A moment later Polly posts the clip, for example *clip 3*, in the **#clips** channel, with a little player so you can listen to it first. Its button is on the soundboard too.
 4. **Give it a good name:** type `/rename`, pick *clip 3*, and type the new name.
 5. **Too long?** Type `/trim`, pick the sound, and say how many seconds to cut off the start (`cut_start`) and the end (`cut_end`). Polly shows you the result. If it's wrong, just run `/trim` again with different numbers: it always starts from the whole clip. `0` and `0` puts it back.
 
@@ -67,7 +67,8 @@ Forgot something? Press **❓ How to use** on the soundboard for a short version
 
 ## For whoever sets Polly up
 
-- Make a channel just for the soundboard, for example `#soundboard`, and type `/panel` there once. Give Polly the **Manage Messages** permission in that channel so it can keep it tidy.
+- Make a text channel called `#soundboard`: Polly puts the soundboard there by itself (or type `/panel` in any channel). Give Polly the **Manage Messages** permission in that channel so it can keep it tidy.
+- Make a text channel called `#clips`: Polly posts new clips and sounds there. Without one, it posts them in the voice channel's chat.
 - Running `/panel` again replaces the old soundboard in that channel, so it's safe to redo.
 - `/autojoin off` stops Polly joining voice by itself; `/autojoin on` turns it back on.
 - `/voiceclip off` stops “clip that” from making clips (the button still works); `/voiceclip on` turns it back on.

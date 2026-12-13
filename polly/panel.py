@@ -87,7 +87,7 @@ To add your own sound file, press **➕ Add a sound**."""
 TIDY_NOTE = """
 
 🧹 *This channel is just for the soundboard, so the buttons are always right here. \
-Anything else posted below it disappears after a minute. New clips are announced in the voice channel's chat.*"""
+Anything else posted below it disappears after a minute. New clips are posted in #clips.*"""
 
 
 def start_text(tidy: bool) -> str:

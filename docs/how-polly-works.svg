@@ -68,7 +68,8 @@
 <text x="912" y="238" text-anchor="middle" font-size="16" font-weight="700">Sound library</text>
 <text x="912" y="260" text-anchor="middle">clip 1, clip 2…</text>
 <text x="912" y="280" text-anchor="middle" fill="#5b5650">plus uploads,</text>
-<text x="912" y="298" text-anchor="middle" fill="#5b5650">saved on the Mac</text>
+<text x="912" y="298" text-anchor="middle" fill="#5b5650">saved on the Mac;</text>
+<text x="912" y="316" text-anchor="middle" fill="#c8371e" font-weight="600">posted in #clips</text>
 <line x1="790" y1="271" x2="836" y2="271" stroke="#c8371e" stroke-width="2" marker-end="url(#arR)"/>
 <text x="813" y="262" text-anchor="middle" font-size="12" fill="#c8371e">saves</text>
 
