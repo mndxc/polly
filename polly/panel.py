@@ -39,6 +39,16 @@ TRIM_AT_ID_PATTERN = r"polly:trimat:(?P<sound_id>[0-9]+):(?P<edge>start|end)"
 MENU_CHOICES = 25  # Discord's most per menu
 RENAME_ID = "polly:rename:{sound_id}"
 RENAME_ID_PATTERN = r"polly:rename:(?P<sound_id>[0-9]+)"
+# ✏️ Edit sounds on the soundboard: a private list of sounds; picking one shows its Play, Rename and Delete
+EDIT_ID = "polly:edit"
+PICK_ID = "polly:pick:{page}"
+PICK_ID_PATTERN = r"polly:pick:(?P<page>[0-9]+)"
+MAX_PICK_MENUS = 5  # Discord's most rows per message: 125 sounds
+BOARD_RENAME_ID = "polly:brename:{sound_id}"
+BOARD_RENAME_ID_PATTERN = r"polly:brename:(?P<sound_id>[0-9]+)"
+# 🗑️ Delete asks first; "yes" says where it was asked from (a clip's post or the Edit sounds list)
+DELETE_ID = "polly:delete:{sound_id}:{step}"
+DELETE_ID_PATTERN = r"polly:delete:(?P<sound_id>[0-9]+):(?P<step>ask|yes|no)"
 
 
 
@@ -158,19 +168,117 @@ class RenameButton(discord.ui.DynamicItem[discord.ui.Button], template=RENAME_ID
         await interaction.client.rename_button_pressed(interaction, self.sound_id)  # type: ignore[attr-defined]
 
 
-class RenameForm(discord.ui.Modal, title="Rename this clip"):
+class BoardRenameButton(discord.ui.DynamicItem[discord.ui.Button], template=BOARD_RENAME_ID_PATTERN):
+    """✏️ Rename in the Edit sounds list (works for uploads too, which have no post)."""
+
+    def __init__(self, sound_id: int):
+        super().__init__(
+            discord.ui.Button(label="✏️ Rename", style=discord.ButtonStyle.success,
+                              custom_id=BOARD_RENAME_ID.format(sound_id=sound_id))
+        )
+        self.sound_id = sound_id
+
+    @classmethod
+    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Button, match: re.Match[str], /):
+        return cls(int(match["sound_id"]))
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await interaction.client.rename_button_pressed(  # type: ignore[attr-defined]
+            interaction, self.sound_id, from_post=False)
+
+
+class DeleteButton(discord.ui.DynamicItem[discord.ui.Button], template=DELETE_ID_PATTERN):
+    """🗑️ Delete (asks first), and the "Yes, delete it" and "Keep it" buttons of that question."""
+
+    LABELS = {"ask": ("🗑️ Delete", discord.ButtonStyle.danger), "yes": ("🗑️ Yes, delete it", discord.ButtonStyle.danger),
+              "no": ("Keep it", discord.ButtonStyle.secondary)}
+
+    def __init__(self, sound_id: int, step: str = "ask", row: int | None = None):
+        label, style = self.LABELS[step]
+        super().__init__(
+            discord.ui.Button(label=label, style=style, custom_id=DELETE_ID.format(sound_id=sound_id, step=step), row=row)
+        )
+        self.sound_id, self.step = sound_id, step
+
+    @classmethod
+    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Button, match: re.Match[str], /):
+        return cls(int(match["sound_id"]), match["step"])
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await interaction.client.delete_button_pressed(  # type: ignore[attr-defined]
+            interaction, self.sound_id, self.step)
+
+
+def confirm_delete(sound_id: int) -> discord.ui.View:
+    view = discord.ui.View(timeout=None)
+    view.add_item(DeleteButton(sound_id, "yes"))
+    view.add_item(DeleteButton(sound_id, "no"))
+    return view
+
+
+class PickMenu(discord.ui.DynamicItem[discord.ui.Select], template=PICK_ID_PATTERN):
+    """One menu of sounds in the Edit sounds list (25 to a menu)."""
+
+    def __init__(self, page: int, page_sounds: list[Sound] | None = None, page_count: int = 1):
+        options = [discord.SelectOption(label=s.name[:100], value=str(s.id), description=f"{s.duration:.1f} s")
+                   for s in page_sounds or []] or [discord.SelectOption(label="?", value="0")]
+        if page_sounds and page_count > 1:
+            first, last = page_sounds[0].name[:1].upper(), page_sounds[-1].name[:1].upper()
+            placeholder = f"Pick a sound: {first}–{last}" if first != last else f"Pick a sound: {first}"
+        else:
+            placeholder = "Pick a sound"
+        super().__init__(discord.ui.Select(custom_id=PICK_ID.format(page=page), placeholder=placeholder, options=options))
+
+    @classmethod
+    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Select, match: re.Match[str], /):
+        return cls(int(match["page"]))
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        values = (interaction.data or {}).get("values") or ["0"]
+        await interaction.client.sound_picked(interaction, int(values[0]))  # type: ignore[attr-defined]
+
+
+def pick_list(sounds: list[Sound]) -> tuple[str, discord.ui.View | None]:
+    """The Edit sounds list: menus of sounds, A to Z."""
+    if not sounds:
+        return "No sounds yet.", None
+    menus = pages(sounds, MENU_CHOICES)
+    view = discord.ui.View(timeout=None)
+    for page, page_sounds in enumerate(menus[:MAX_PICK_MENUS]):
+        view.add_item(PickMenu(page, page_sounds, len(menus)))
+    text = "✏️ **Edit sounds**: pick one to rename or delete it."
+    if len(menus) > MAX_PICK_MENUS:
+        text += f" Only the first {MAX_PICK_MENUS * MENU_CHOICES} fit here; use `/rename` or `/delete` for the rest."
+    return text, view
+
+
+def sound_card(sound: Sound) -> tuple[str, discord.ui.View]:
+    """One sound in the Edit sounds list: Play, Rename, Delete, and back to the list."""
+    view = discord.ui.View(timeout=None)
+    view.add_item(PlayButton(sound.id, "🔊 Play in voice"))
+    view.add_item(BoardRenameButton(sound.id))
+    view.add_item(DeleteButton(sound.id))
+    view.add_item(discord.ui.Button(label="↩️ Back to the list", style=discord.ButtonStyle.secondary, custom_id=EDIT_ID))
+    return f"**{sound.name}** ({sound.duration:.1f} s, added by <@{sound.added_by}>, played {sound.plays}×)", view
+
+
+class RenameForm(discord.ui.Modal, title="Rename this sound"):
     """The pop-up form behind ✏️ Rename, with the current name filled in."""
 
-    def __init__(self, sound_id: int, current: str):
+    def __init__(self, sound_id: int, current: str, from_post: bool = True):
         super().__init__()
         self.sound_id = sound_id
+        self.from_post = from_post
         self.new_name = discord.ui.TextInput(label="Button name", default=current[:MAX_NAME_LENGTH],
                                              max_length=MAX_NAME_LENGTH, placeholder="e.g. bruh")
         self.add_item(self.new_name)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        await interaction.client.rename_from_post(  # type: ignore[attr-defined]
-            interaction, self.sound_id, self.new_name.value)
+        client = interaction.client
+        if self.from_post:
+            await client.rename_from_post(interaction, self.sound_id, self.new_name.value)  # type: ignore[attr-defined]
+        else:
+            await client.rename_from_list(interaction, self.sound_id, self.new_name.value)  # type: ignore[attr-defined]
 
 
 def seconds_label(x: float) -> str:
@@ -178,7 +286,7 @@ def seconds_label(x: float) -> str:
 
 
 def clip_buttons(sound_id: int, whole: float, cuts: tuple[float, float] = (0.0, 0.0)) -> discord.ui.View:
-    """The controls under a clip's post: "Starts at" and "Ends at" menus, ¼ s nudges, undo, play in voice, rename."""
+    """The controls under a clip's post: "Starts at" and "Ends at" menus, ¼ s nudges, undo, play in voice, rename, delete."""
     view = discord.ui.View(timeout=None)
     view.add_item(TrimAtMenu(sound_id, "start", whole, cuts[0]))
     view.add_item(TrimAtMenu(sound_id, "end", whole, whole - cuts[1]))
@@ -189,6 +297,7 @@ def clip_buttons(sound_id: int, whole: float, cuts: tuple[float, float] = (0.0, 
     play.item.row = 3
     view.add_item(play)
     view.add_item(RenameButton(sound_id))
+    view.add_item(DeleteButton(sound_id, row=3))
     return view
 
 
@@ -229,7 +338,7 @@ START_TEXT = """\
 **3.** Press **⏹️ Stop** to cut it off.
 
 Something funny just happened? Say **“Polly, clip that”** or press **🎬 Clip that**: the last 15 seconds become a new sound.
-To add your own sound file, press **➕ Add a sound**."""
+To add your own sound file, press **➕ Add a sound**. To rename or delete one, press **✏️ Edit sounds**."""
 
 TIDY_NOTE = """
 
@@ -250,7 +359,7 @@ HELP_TEXT = """\
 **Clip that**
 1. Say **“Polly, clip that”** out loud, or press **🎬 Clip that** (or type `/clip`). Polly is already in your voice channel: it joins when you do.
 2. The last 15 seconds of the call become a new sound called *clip 1*, *clip 2*… Quiet bits at the start and end are cut off.
-3. Too long? Its post in #clips has a picture of how loud each person is over the clip. Pick a time in **Starts at** and **Ends at**, and fine-tune with the ¼ s buttons; the picture and the sound on the post update so you can listen. **↩️ Undo trim** brings back the whole clip. **✏️ Rename** gives its button a better name.
+3. Too long? Its post in #clips has a picture of how loud each person is over the clip. Pick a time in **Starts at** and **Ends at**, and fine-tune with the ¼ s buttons; the picture and the sound on the post update so you can listen. **↩️ Undo trim** brings back the whole clip. **✏️ Rename** gives its button a better name. **🗑️ Delete** removes it.
 It only remembers the last 60 seconds, and nothing is saved unless someone clips. The “clip that” itself is left out, and the post shows who said what. `/privacy` leaves you out of clips. `/voiceclip off` stops “clip that” from working in this server.
 
 **Add a sound**
@@ -259,10 +368,12 @@ It only remembers the last 60 seconds, and nothing is saved unless someone clips
 3. Type a short name for its button, or leave it empty to use the file's name.
 4. Press **Submit**. Wait a few seconds: the new button appears on the soundboard.
 
+**Rename or delete a sound**: press **✏️ Edit sounds** and pick it. Only whoever added a sound (or a server manager) can delete it.
+
 **Good to know**
 • Polly is always on and joins your voice channel by itself (`/autojoin` turns that off).
 • Polly leaves the voice channel by itself when everyone else has left.
-• Only you can see this message. Press *Dismiss message* below it to close it.
+• Only you can see this message.
 • Stuck? Ask in the chat. Nothing you press here can break Polly."""
 
 
@@ -283,6 +394,10 @@ class StartView(discord.ui.View):
     @discord.ui.button(label="Stop", emoji="⏹️", style=discord.ButtonStyle.danger, custom_id=STOP_ID)
     async def stop_sound(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await interaction.client.stop_button_pressed(interaction)  # type: ignore[attr-defined]
+
+    @discord.ui.button(label="Edit sounds", emoji="✏️", style=discord.ButtonStyle.secondary, custom_id=EDIT_ID)
+    async def edit(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await interaction.client.edit_sounds_pressed(interaction)  # type: ignore[attr-defined]
 
     @discord.ui.button(label="How to use", emoji="❓", style=discord.ButtonStyle.secondary, custom_id=HELP_ID)
     async def help(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
