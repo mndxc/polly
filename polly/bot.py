@@ -35,6 +35,8 @@ MESSAGE_LIMIT = 2000  # Discord's longest message
 TRIM_NOTE_ROOM = 150  # kept free in a clip's post for the "✂️ Trimmed to…" line
 TRIM_NOTE = "-# ✂️ "
 
+VOICE_CHECK_SECONDS = 30  # how often Polly checks it's still in voice where people are (and still listening)
+VOICE_STUCK_CHECKS = 3  # a voice connection still reconnecting after this many checks is given up and joined afresh
 TIDY_AFTER_SECONDS = 60  # how long other messages stay below the soundboard before Polly removes them
 CLIPS_CHANNEL = "clips"  # Polly posts new clips and sounds in the text channel with this name
 SOUNDBOARD_CHANNEL = "soundboard"  # and puts the soundboard there by itself if a server has none yet
@@ -62,6 +64,7 @@ class Polly(discord.Client):
         self._tasks: set[asyncio.Task] = set()
         self._panels_refreshed = False
         self._join_locks: dict[int, asyncio.Lock] = {}
+        self.sent_away: set[int] = set()  # guilds where /leave was used: keep_in_voice doesn't rejoin until people move
         self._tidy_warned: set[int] = set()  # servers already told (in the log) that Polly can't delete messages
         self._trackers: dict[int, trigger.SpeechTracker] = {}  # by server: whose speech is checked for "clip that"
         self._said_clip_that: dict[tuple[int, int], float] = {}  # (server, person) -> when their last clipped "clip that" began
@@ -101,6 +104,7 @@ class Polly(discord.Client):
                 log.info("Registered %d slash commands", len(synced))
         if self.voice_trigger:
             self._background(self.listen_for_clip_that())
+        self._background(self.keep_in_voice())
         # "Stop" from macOS (tools/live.py) or Linux: shut down properly, leaving voice first. Ctrl+C already does.
         try:
             asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, lambda: self._background(self.close()))
@@ -228,13 +232,17 @@ class Polly(discord.Client):
         log.info("Received %s from %s", what, interaction.user)
 
     async def on_voice_state_update(self, member: discord.Member, before, after) -> None:
-        if self.user and member.id == self.user.id and after.channel is None:
-            buffer = self.buffers.pop(member.guild.id, None)
-            if buffer is not None:
-                buffer.stop()  # Polly left: forget what it heard
+        if self.user and member.id == self.user.id:
+            if after.channel is None:
+                buffer = self.buffers.pop(member.guild.id, None)
+                if buffer is not None:
+                    buffer.stop()  # Polly left: forget what it heard
+            # Polly's own comings and goings (often discord.py reconnecting after a network blip) are left to
+            # keep_in_voice: joining from here raced that reconnect, and both failed (2026-12-12)
             return
         if before.channel == after.channel:
             return  # muting, deafening, streaming…: nothing to do
+        self.sent_away.discard(member.guild.id)
         await self.follow_people(member.guild)
 
     async def follow_people(self, guild: discord.Guild) -> None:
@@ -259,6 +267,43 @@ class Polly(discord.Client):
                 return
             activity.polly(guild, f"joined #{channel} by itself because people are there")
             self.start_listening(vc)
+
+    async def keep_in_voice(self) -> None:
+        """Every so often, make sure Polly is in voice where people are, and listening.
+
+        Polly otherwise only reacts to people joining or leaving. If its voice connection drops and
+        discord.py can't reconnect, nobody moves, so nothing would bring it back.
+        """
+        await self.wait_until_ready()
+        stuck: dict[int, int] = {}  # guild id → checks in a row the voice connection was still reconnecting
+        while not self.is_closed():
+            await asyncio.sleep(VOICE_CHECK_SECONDS)
+            for guild in self.guilds:
+                try:
+                    await self.check_voice(guild, stuck)
+                except Exception:
+                    log.exception("Checking voice in %s failed", guild.name)
+
+    async def check_voice(self, guild: discord.Guild, stuck: dict[int, int]) -> None:
+        """One look at one server for keep_in_voice."""
+        vc = guild.voice_client
+        if vc is not None and not vc.is_connected():
+            stuck[guild.id] = stuck.get(guild.id, 0) + 1
+            if stuck[guild.id] < VOICE_STUCK_CHECKS:
+                return  # discord.py is probably still reconnecting: give it time
+            log.info("Voice in %s has been reconnecting for too long; joining afresh", guild.name)
+            await vc.disconnect(force=True)
+        stuck.pop(guild.id, None)
+        vc = guild.voice_client
+        if vc is not None and vc.is_connected():
+            if self.start_listening(vc):
+                log.info("Listening again in %s after its voice connection came back", vc.channel)
+            if player.only_bots_left(vc.channel):
+                await self.follow_people(guild)
+        elif (self.library.auto_join(guild.id) and guild.id not in self.sent_away
+              and player.busiest_channel(guild) is not None):
+            log.info("Not in voice in %s although people are there; joining again", guild.name)
+            await self.follow_people(guild)
 
     # --- playing ---
 
@@ -305,6 +350,7 @@ class Polly(discord.Client):
         if not isinstance(vc, voice_recv.VoiceRecvClient):
             return False
         guild = vc.guild
+        self.sent_away.discard(guild.id)  # it's in voice again, so if it drops, bring it back
         if vc.is_listening():
             if guild.id in self.buffers:
                 return False
@@ -1289,6 +1335,7 @@ def add_commands(bot: Polly) -> None:
     @tree.command(description="Make Polly leave the voice channel")
     @app_commands.guild_only()
     async def leave(interaction: discord.Interaction):
+        bot.sent_away.add(interaction.guild_id or 0)  # so the voice check leaves it out until people move
         left = await player.leave(interaction.guild)  # type: ignore[arg-type]
         activity.record(interaction, "/leave" + ("" if left else " (wasn't in voice)"))
         back = (" I'll come back by myself the next time someone joins voice (`/autojoin` turns that off)."

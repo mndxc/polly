@@ -17,7 +17,7 @@ Measured in Polly Lab: a clip was posted 1.2 seconds after a pause, or 2.6–3.2
 
 ## It joins and leaves by itself
 
-When someone joins voice, Polly joins the busiest voice channel (never the AFK one) and posts a short notice in #clips saying it's listening. When only bots are left, it leaves. `/autojoin off` stops this, and `/join` or `/leave` do it by hand.
+When someone joins voice, Polly joins the busiest voice channel (never the AFK one) and posts a short notice in #clips saying it's listening. When only bots are left, it leaves. If its connection to voice drops (a blip in the internet), it comes back by itself within about a minute, unless someone sent it away with `/leave`. `/autojoin off` stops all this, and `/join` or `/leave` do it by hand.
 
 ## Audio is forgotten after 60 seconds
 
