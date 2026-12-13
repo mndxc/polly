@@ -6,7 +6,7 @@ A Discord bot for three friends' gaming sessions. Polly sits in your voice chann
 
 **New here? Read [How Polly works](docs/how-polly-works.md)** for the plain explanation behind this picture, or [How to use Polly](docs/how-to-use-polly.md) for step-by-step instructions.
 
-**Status:** milestone 3, clipping: the soundboard works, and **🎬 Clip that** saves the last 15 seconds of the call as a new sound, with buttons on its post to trim it. Saying "clip that" in voice does the same, and Polly joins voice by itself. See [docs/roadmap.md](docs/roadmap.md).
+**Status:** milestone 3, clipping: the soundboard works, and **🎬 Clip that** saves the last 15 seconds of the call as a new sound, with a picture of who talked when and menus on its post to trim it. Saying "clip that" in voice does the same, and Polly joins voice by itself. See [docs/roadmap.md](docs/roadmap.md).
 
 ## Running Polly on your computer
 Use your own **test bot** in your own test server, never the real Polly.

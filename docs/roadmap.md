@@ -25,4 +25,4 @@
 
 **Where it fits:** Discord messages can't show a draggable waveform, so this belongs in the **web panel** (milestone 5). Previews would play in the browser for the person editing, not into the voice channel for everyone.
 
-**Stopgap in Discord (built 2026-12-12):** nudge buttons on each clip's post in #clips move the start and end in ¼, 1 and 3 s steps. Each press re-cuts from the whole clip and replaces the post's MP3, so you listen on the post; there's no separate unsaved preview, but **Undo trim** always brings the whole clip back. Still not visual.
+**Stopgap in Discord (built 2026-12-12):** each clip's post in #clips has a picture of the clip's loudness, one row per person (from levels saved when the clip is made), with the kept part highlighted and a seconds ruler. **Starts at** / **Ends at** menus (times every ½ s, at most 25 per menu) jump the start and end; ¼ s buttons fine-tune. Each change re-cuts from the whole clip and redraws the picture and the post's MP3; there's no separate unsaved preview, but **Undo trim** always brings the whole clip back. Not draggable: that still needs the web panel.
