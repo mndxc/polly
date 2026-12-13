@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="580" viewBox="0 0 1000 580" role="img" aria-label="Audio flows from the voice channel into Polly's 60-second memory. Whisper listens for 'clip that', or someone presses the clip button; either way Polly makes a 15-second clip, saves it in the sound library and posts it in #clips with a picture of who talked when, to trim it; a button appears on the soundboard. Pressing a button plays the sound back into the call.">
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="580" viewBox="0 0 1000 580" role="img" aria-label="Audio flows from the voice channel into Polly's 60-second memory. Whisper listens for 'clip that', or someone presses the clip button; either way Polly makes a 15-second clip, saves it in the sound library and posts it in #clips with a picture of who talked when, to trim and rename it; a button appears on the soundboard. Pressing a button plays the sound back into the call.">
 <defs>
 <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#141210"/></marker>
 <marker id="arR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#c8371e"/></marker>
@@ -68,8 +68,8 @@
 <text x="912" y="238" text-anchor="middle" font-size="16" font-weight="700">Sound library</text>
 <text x="912" y="260" text-anchor="middle">clip 1, clip 2…</text>
 <text x="912" y="280" text-anchor="middle" fill="#5b5650">plus uploads, saved</text>
-<text x="912" y="298" text-anchor="middle" fill="#5b5650">on the Mac; posted</text>
-<text x="912" y="316" text-anchor="middle" fill="#c8371e" font-weight="600">in #clips to trim</text>
+<text x="912" y="298" text-anchor="middle" fill="#5b5650">on the Mac; in #clips</text>
+<text x="912" y="316" text-anchor="middle" fill="#c8371e" font-weight="600">trim and rename</text>
 <line x1="790" y1="271" x2="836" y2="271" stroke="#c8371e" stroke-width="2" marker-end="url(#arR)"/>
 <text x="813" y="262" text-anchor="middle" font-size="12" fill="#c8371e">saves</text>
 

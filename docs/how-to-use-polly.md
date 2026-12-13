@@ -24,7 +24,7 @@ If you press another sound while one is playing, the new one replaces the old on
 1. Polly is already in your voice channel: it joins by itself when you do.
 2. When something funny happens, just say **“Polly, clip that”**. (Plain “clip that” works too.) Or press **🎬 Clip that** on the soundboard.
 3. A moment later Polly posts the clip, for example *clip 3*, in the **#clips** channel, with a little player so you can listen to it first, and a caption of who said what. Its button is on the soundboard too.
-4. **Give it a good name:** type `/rename`, pick *clip 3*, and type the new name.
+4. **Give it a good name:** press **✏️ Rename** under the clip's post in #clips, type the new name and press **Submit**. The soundboard button changes straight away. (For an uploaded sound, type `/rename` instead.)
 5. **Too long?** The clip's post in #clips has a picture with a row for each person who talked, showing how loud they were over time, with a seconds ruler underneath. The part that's kept is orange. Look where the funny bit is, then pick a time in **Starts at** and **Ends at**. Use the **¼ s** buttons to fine-tune. After each change the picture and the player on the post show the new version, so listen and adjust until it's right. **🔊 Play in voice** plays it to everyone; **↩️ Undo trim** brings back the whole clip. (For an uploaded sound, type `/trim` with the seconds to cut instead.)
 
 Good to know:
