@@ -2,6 +2,15 @@
 
 Newest first. Update this at the end of each work session so the other developer (and their Claude) can pick up where things stand.
 
+## 2026-12-12: Polly Test gets its own channels (owner)
+**Done**
+- **Dead buttons from the other bot.** A Discord button only works while the bot that posted it is running. Polly Test posted in `#soundboard` and `#clips` too, so its buttons gave errors once it was off, and the two bots tidied each other's soundboards away. Now, with `POLLY_TEST_BOT=on` in the working copy's `.env` (already set), Polly Test posts only in **`#test-soundboard`** and **`#test-clips`**. The real Polly is unchanged.
+- Cleaned up Polly Test's leftovers: deleted its 6 old soundboard messages (in `#general` and `#soundboard`), forgot them and their tidy setting in its database, and removed the buttons from its 40 posts in `#clips` (the posts and MP3s stay).
+
+**Next**
+- Owner: make **#test-soundboard** and **#test-clips** in Polly Lab; give Polly Test permission to post in both and Manage Messages in `#test-soundboard`. Its soundboard appears there the next time it starts.
+- The two-person "clip that" test, then milestone 3 is done.
+
 ## 2026-12-12: Rename button on clip posts (owner)
 **Done**
 - **✏️ Rename** on each clip's post in #clips (bottom row, next to Undo trim and Play in voice). It opens a form with the current name filled in; Submit renames the soundboard button and updates the post's text, picture title and MP3 name. Taken or empty names are refused privately. Uploads still use `/rename` (they have no post with buttons).
