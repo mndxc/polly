@@ -45,7 +45,7 @@ async def test_page_titles_show_letters():
 async def test_start_buttons_keep_fixed_ids():
     view = panel.StartView()
     ids = {b.custom_id for b in view.children}
-    assert ids == {panel.CLIP_ID, panel.ADD_ID, panel.STOP_ID, panel.HELP_ID}
+    assert ids == {panel.CLIP_ID, panel.ADD_ID, panel.STOP_ID, panel.EDIT_ID, panel.HELP_ID}
     assert view.is_persistent()
 
 
@@ -74,7 +74,7 @@ async def test_clip_controls_fit_discord_limits():
     ids = [c.item.custom_id for c in view.children]
     assert len(set(ids)) == len(ids) and all(len(i) <= 100 for i in ids)
     rows = [c.item.row for c in view.children]
-    assert rows == [0, 1, 2, 2, 2, 2, 3, 3, 3]
+    assert rows == [0, 1, 2, 2, 2, 2, 3, 3, 3, 3]
     menus = [c for c in view.children if isinstance(c, panel.TrimAtMenu)]
     assert [m.item.placeholder.split("  ")[0] for m in menus] == ["Starts at 3.5 s", "Ends at 12.5 s"]
     assert all(len(m.item.options) <= 25 for m in menus)
@@ -96,3 +96,21 @@ def test_menu_times():
     assert panel.trim_choices(4.3, "start")[:3] == [0.0, 0.5, 1.0] and panel.trim_choices(4.3, "end")[-1] == 4.3
     long = panel.trim_choices(60.0, "end")
     assert len(long) <= 25 and long[-1] == 60.0 and long[-2] == 57.5
+
+
+def test_edit_sounds_list_fits_discord_limits():
+    import re
+    board = [Sound(i, 1, f"sound {i:03}", 2.0, 10, 0) for i in range(1, 140)]
+    text, view = panel.pick_list(board)
+    menus = view.children
+    assert len(menus) == panel.MAX_PICK_MENUS and all(len(m.item.options) <= 25 for m in menus)
+    assert "/rename" in text  # 139 sounds: the last 14 don't fit
+    assert len({m.item.custom_id for m in menus}) == len(menus)
+    assert panel.pick_list([]) == ("No sounds yet.", None)
+    text, view = panel.sound_card(board[0])
+    assert "sound 001" in text
+    ids = [getattr(c, "item", c).custom_id for c in view.children]
+    assert ids == ["polly:play:1", "polly:brename:1", "polly:delete:1:ask", panel.EDIT_ID]
+    yes, no = panel.confirm_delete(7).children
+    assert re.fullmatch(panel.DELETE_ID_PATTERN, yes.item.custom_id)["step"] == "yes"
+    assert re.fullmatch(panel.DELETE_ID_PATTERN, no.item.custom_id)["step"] == "no"

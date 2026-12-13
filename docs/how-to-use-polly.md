@@ -24,7 +24,7 @@ If you press another sound while one is playing, the new one replaces the old on
 1. Polly is already in your voice channel: it joins by itself when you do.
 2. When something funny happens, just say **“Polly, clip that”**. (Plain “clip that” works too.) Or press **🎬 Clip that** on the soundboard.
 3. A moment later Polly posts the clip, for example *clip 3*, in the **#clips** channel, with a little player so you can listen to it first, and a caption of who said what. Its button is on the soundboard too.
-4. **Give it a good name:** press **✏️ Rename** under the clip's post in #clips, type the new name and press **Submit**. The soundboard button changes straight away. (For an uploaded sound, type `/rename` instead.)
+4. **Give it a good name:** press **✏️ Rename** under the clip's post in #clips, type the new name and press **Submit**. The soundboard button changes straight away. Don't want it? **🗑️ Delete** removes it (Polly asks first).
 5. **Too long?** The clip's post in #clips has a picture with a row for each person who talked, showing how loud they were over time, with a seconds ruler underneath. The part that's kept is orange. Look where the funny bit is, then pick a time in **Starts at** and **Ends at**. Use the **¼ s** buttons to fine-tune. After each change the picture and the player on the post show the new version, so listen and adjust until it's right. **🔊 Play in voice** plays it to everyone; **↩️ Undo trim** brings back the whole clip. (For an uploaded sound, type `/trim` with the seconds to cut instead.)
 
 Good to know:
@@ -33,6 +33,16 @@ Good to know:
 - **Clip as often as you like**, even right after someone else. Each clip is the last 15 seconds, without your “clip that” at the end.
 - **Don't want your voice in clips?** Type `/privacy` and choose *Leave me out of clips*.
 - Sounds Polly plays itself aren't in clips, only people's voices.
+
+---
+
+## Rename or delete any sound
+
+1. On the soundboard, press **✏️ Edit sounds**. A list of every sound appears that only you can see.
+2. Pick the sound. You get **🔊 Play in voice**, **✏️ Rename** and **🗑️ Delete**.
+3. **Rename:** type the new name and press **Submit**. **Delete:** press **Yes, delete it** to be sure. Its button leaves the soundboard, and its post in #clips says who deleted it.
+
+Only the person who added a sound (or whoever said “clip that”), or someone who can manage the server, can delete it. Anyone can rename.
 
 ---
 

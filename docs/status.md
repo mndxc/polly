@@ -2,6 +2,26 @@
 
 Newest first. Update this at the end of each work session so the other developer (and their Claude) can pick up where things stand.
 
+## 2026-12-12: Delete clips; rename or delete any sound from the soundboard (owner)
+**Done**
+- **🗑️ Delete on each clip's post** in #clips. It asks first ("Yes, delete it" / "Keep it"); then the soundboard button goes and the post becomes "🗑️ *clip 3* was deleted by @someone" (no MP3, no buttons).
+- **✏️ Edit sounds on the soundboard:** a private list of every sound (menus of 25, A to Z, up to 125), and picking one gives 🔊 Play in voice, ✏️ Rename, 🗑️ Delete and ↩️ Back to the list. Uploads can now be renamed and deleted without slash commands. Renaming there also puts the new name in the clip's post text.
+- Deleting keeps `/delete`'s rule: whoever added it (for a clip, whoever clipped it) or someone with Manage Server. `/delete` now also tidies the clip's post. All the new buttons keep working after a restart.
+- Tested live with Polly Test (owner + 2 friends): Edit sounds opened by three people, deletes worked, one refused for someone without permission. The owner says it works. Renames from Edit sounds didn't show in the log.
+- Clips posted before this have no Delete button until a trim control redraws them; use Edit sounds for those.
+
+**Next**
+- The two-person "clip that" test, then milestone 3 is done.
+
+## 2026-12-12: Polly Test gets its own channels (owner)
+**Done**
+- **Dead buttons from the other bot.** A Discord button only works while the bot that posted it is running. Polly Test posted in `#soundboard` and `#clips` too, so its buttons gave errors once it was off, and the two bots tidied each other's soundboards away. Now, with `POLLY_TEST_BOT=on` in the working copy's `.env` (already set), Polly Test posts only in **`#test-soundboard`** and **`#test-clips`**. The real Polly is unchanged.
+- Cleaned up Polly Test's leftovers: deleted its 6 old soundboard messages (in `#general` and `#soundboard`), forgot them and their tidy setting in its database, and removed the buttons from its 40 posts in `#clips` (the posts and MP3s stay).
+
+**Next**
+- Owner: make **#test-soundboard** and **#test-clips** in Polly Lab; give Polly Test permission to post in both and Manage Messages in `#test-soundboard`. Its soundboard appears there the next time it starts.
+- The two-person "clip that" test, then milestone 3 is done.
+
 ## 2026-12-12: Rename button on clip posts (owner)
 **Done**
 - **✏️ Rename** on each clip's post in #clips (bottom row, next to Undo trim and Play in voice). It opens a form with the current name filled in; Submit renames the soundboard button and updates the post's text, picture title and MP3 name. Taken or empty names are refused privately. Uploads still use `/rename` (they have no post with buttons).

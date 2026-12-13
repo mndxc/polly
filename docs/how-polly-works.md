@@ -11,7 +11,7 @@ Red marks the clipping path. Saying "clip that" and pressing the button lead to 
 1. **Someone says "clip that".** No need to say "Polly" first. "Flip that" also counts, because Whisper (the speech recognition) sometimes mishears it.
 2. **Whisper hears it.** Each person's speech is checked separately, so talking over each other doesn't confuse it. A check takes 0.3–0.5 seconds.
 3. **Polly saves the last 15 seconds**, without the "clip that" itself: the voice of whoever said it goes quiet just as they start the phrase, while everyone else is kept. The clip is named *clip 1*, *clip 2*… and posted in the **#clips** channel with an MP3 to listen to and a caption of who said what in it.
-4. **Its button appears** on the soundboard. Its post in #clips also has a picture of the clip, with one row per person showing how loud they were, so you can see who talked when. Two menus, **Starts at** and **Ends at**, trim it, and ¼ s buttons fine-tune. The picture and the post's MP3 update each time, so you can listen before playing it to everyone. **Undo trim** brings back the whole clip. **Rename** gives its button a good name.
+4. **Its button appears** on the soundboard. Its post in #clips also has a picture of the clip, with one row per person showing how loud they were, so you can see who talked when. Two menus, **Starts at** and **Ends at**, trim it, and ¼ s buttons fine-tune. The picture and the post's MP3 update each time, so you can listen before playing it to everyone. **Undo trim** brings back the whole clip. **Rename** gives its button a good name, and **Delete** removes it.
 
 Measured in the test server: a clip was posted 1.2 seconds after a pause, or 2.6–3.2 seconds when said mid-sentence. Anyone can clip again straight away, as often as things stay funny, even right after someone else. Each clip is always the full 15 seconds, so clips close together share some of the same moments. Only one person saying "clip that, clip that!" within 3 seconds makes one clip.
 
@@ -29,7 +29,9 @@ The **#soundboard** channel has a start message with **Clip that**, **Add a soun
 
 ## Polly runs on a Mac that stays on
 
-The real Polly runs all the time on the owner's Mac: it starts when the Mac does, restarts itself after a crash and keeps the Mac from sleeping. New features are tried out first on a separate test bot in a test server, so the real Polly only gets changes that already work.
+The real Polly runs all the time on the owner's Mac: it starts when the Mac does, restarts itself after a crash and keeps the Mac from sleeping. New features are tried out first on a separate test bot, so the real Polly only gets changes that already work. The test bot only posts in its own channels, #test-soundboard and #test-clips, so every button in #soundboard and #clips is the real Polly's. (Buttons only work while the bot that posted them is running, so the test bot's buttons stop working when it's switched off.)
+
+**Rename or delete any sound** (uploads too): press **Edit sounds** on the soundboard, pick the sound from the list, then **Rename** or **Delete**. Only the person who added a sound, or someone who can manage the server, can delete it.
 
 ## Every command
 
@@ -37,7 +39,7 @@ The real Polly runs all the time on the owner's Mac: it starts when the Mac does
 |---|---|
 | `/clip [seconds]` | Save the last 5–60 seconds of the call (15 by default) |
 | `/trim` | Cut seconds off the start or end of a sound by typing numbers, always from the full original (clips are easier to trim from their post) |
-| `/rename`, `/delete` | Name or remove a sound (clips also have a **Rename** button on their post) |
+| `/rename`, `/delete` | Name or remove a sound (or **Edit sounds** on the soundboard; clips also have **Rename** and **Delete** on their post) |
 | `/upload` | Add a sound file (the **Add a sound** button does the same) |
 | `/play`, `/stop` | Play a sound by name, or stop the one playing |
 | `/sounds` | List all sounds |

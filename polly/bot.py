@@ -38,6 +38,9 @@ TRIM_NOTE = "-# ✂️ "
 TIDY_AFTER_SECONDS = 60  # how long other messages stay below the soundboard before Polly removes them
 CLIPS_CHANNEL = "clips"  # Polly posts new clips and sounds in the text channel with this name
 SOUNDBOARD_CHANNEL = "soundboard"  # and puts the soundboard there by itself if a server has none yet
+# The test bot (POLLY_TEST_BOT=on) uses its own channels, #test-clips and #test-soundboard, so its buttons
+# never sit among the real Polly's: a button only works while the bot that posted it is running.
+TEST_PREFIX = "test"
 
 LISTENING_NOTICE = (
     "🎙️ Polly is listening in {channel} so you can clip funny moments. It only remembers the last "
@@ -65,6 +68,10 @@ class Polly(discord.Client):
         self._tidy_warned: set[int] = set()  # servers already told (in the log) that Polly can't delete messages
         self._trackers: dict[int, trigger.SpeechTracker] = {}  # by server: whose speech is checked for "clip that"
         self._said_clip_that: dict[tuple[int, int], float] = {}  # (server, person) -> when their last clipped "clip that" began
+        self.test_bot = os.getenv("POLLY_TEST_BOT", "off").lower() in ("on", "1", "true", "yes")
+        prefix = TEST_PREFIX if self.test_bot else ""
+        self.clips_channel = prefix + CLIPS_CHANNEL
+        self.soundboard_channel = prefix + SOUNDBOARD_CHANNEL
         self.voice_trigger = os.getenv("POLLY_VOICE_TRIGGER", "on").lower() not in ("off", "0", "false", "no")
         self.tree.on_error = self.on_command_error  # type: ignore[method-assign]
         add_commands(self)
@@ -81,7 +88,8 @@ class Polly(discord.Client):
             pass
 
     async def setup_hook(self) -> None:
-        self.add_dynamic_items(panel.PlayButton, panel.TrimButton, panel.TrimAtMenu, panel.RenameButton)
+        self.add_dynamic_items(panel.PlayButton, panel.TrimButton, panel.TrimAtMenu, panel.RenameButton,
+                               panel.BoardRenameButton, panel.DeleteButton, panel.PickMenu)
         self.add_view(panel.StartView())
         if self.sync_commands:
             # Global commands: they don't clash with a test bot's per-server commands
@@ -117,6 +125,8 @@ class Polly(discord.Client):
 
     async def on_ready(self) -> None:
         log.info("Logged in as %s in %d server(s)", self.user, len(self.guilds))
+        if self.test_bot:
+            log.info("Test bot: posting in #%s and #%s only", self.clips_channel, self.soundboard_channel)
         if not self._panels_refreshed:  # on_ready also runs after reconnects; once is enough
             self._panels_refreshed = True
             for guild in self.guilds:  # so new buttons and wording show up without running /panel again
@@ -139,7 +149,7 @@ class Polly(discord.Client):
         """A server with no soundboard yet gets one in its #soundboard channel, if it has one."""
         if self.library.panels(guild.id):
             return  # it has one already (maybe somewhere else, by /panel): leave it be
-        channel = find_text_channel(guild, SOUNDBOARD_CHANNEL)
+        channel = find_text_channel(guild, self.soundboard_channel)
         if channel is None or not can_post(channel):
             return
         await self.post_panel(channel, guild, tidy=True)
@@ -202,7 +212,7 @@ class Polly(discord.Client):
     def updates_channel(self, guild: discord.Guild, voice_channel=None):
         """Where Polly posts its news (new clips, new sounds, "I'm listening"): the #clips text channel,
         or, if the server has none Polly can post in, the voice channel's own chat."""
-        channel = find_text_channel(guild, CLIPS_CHANNEL)
+        channel = find_text_channel(guild, self.clips_channel)
         return channel if channel is not None and can_post(channel) else voice_channel
 
     async def announce(self, guild: discord.Guild, voice_channel, text: str,
@@ -676,13 +686,115 @@ class Polly(discord.Client):
         activity.record(interaction, action)
         return new_name
 
-    async def rename_button_pressed(self, interaction: discord.Interaction, sound_id: int) -> None:
-        """✏️ Rename on a clip's post: open the form with the current name filled in."""
+    async def rename_button_pressed(self, interaction: discord.Interaction, sound_id: int, from_post: bool = True) -> None:
+        """✏️ Rename on a clip's post or in the Edit sounds list: open the form with the current name filled in."""
         sound = self.library.get(interaction.guild_id or 0, sound_id)
         if sound is None:
             await say(interaction, "That sound has been deleted.")
             return
-        await interaction.response.send_modal(panel.RenameForm(sound_id, sound.name))
+        await interaction.response.send_modal(panel.RenameForm(sound_id, sound.name, from_post))
+
+    async def rename_from_list(self, interaction: discord.Interaction, sound_id: int, new_name: str) -> None:
+        """The rename form from the Edit sounds list was sent: rename, show the sound again, update the soundboard."""
+        sound = self.library.get(interaction.guild_id or 0, sound_id)
+        if sound is None or interaction.guild is None:
+            await say(interaction, "That sound has been deleted.")
+            return
+        old = sound.name
+        if " ".join(new_name.split()) == old:
+            await interaction.response.defer()  # nothing changed
+            return
+        renamed = await self.rename_sound(interaction, sound, new_name)
+        if renamed is None:
+            return
+        sound = self.library.get(sound.guild_id, sound_id) or sound
+        text, view = panel.sound_card(sound)
+        await interaction.response.edit_message(content=f"✏️ Renamed **{old}** to **{renamed}**.\n{text}", view=view)
+        await self.refresh_panels(interaction.guild)
+        for post in await self.clip_posts(interaction.guild, sound_id):  # its post in #clips shows the new name too
+            try:
+                await post.edit(content=post.content.replace(f"**{old}**", f"**{renamed}**", 1))
+            except discord.HTTPException as e:
+                log.info("Couldn't put the new name on the clip's post: %s", e)
+
+    # --- the Edit sounds list and deleting ---
+
+    async def edit_sounds_pressed(self, interaction: discord.Interaction) -> None:
+        """✏️ Edit sounds (or ↩️ Back to the list): a private list of every sound to pick from."""
+        text, view = panel.pick_list(self.library.sounds(interaction.guild_id or 0))
+        if is_private(interaction.message):  # "Back to the list": show it in the same private message
+            await interaction.response.edit_message(content=text, view=view)
+        else:
+            activity.record(interaction, "opened Edit sounds")
+            await interaction.response.send_message(text, view=view, ephemeral=True)  # type: ignore[arg-type]
+
+    async def sound_picked(self, interaction: discord.Interaction, sound_id: int) -> None:
+        sound = self.library.get(interaction.guild_id or 0, sound_id)
+        if sound is None:
+            text, view = panel.pick_list(self.library.sounds(interaction.guild_id or 0))
+            await interaction.response.edit_message(content="That sound was deleted.\n" + text, view=view)
+            return
+        text, view = panel.sound_card(sound)
+        await interaction.response.edit_message(content=text, view=view)
+
+    async def delete_button_pressed(self, interaction: discord.Interaction, sound_id: int, step: str) -> None:
+        """🗑️ Delete: ask first ("ask"), then delete ("yes") or not ("no")."""
+        sound = self.library.get(interaction.guild_id or 0, sound_id)
+        if sound is None:
+            if is_private(interaction.message):
+                await interaction.response.edit_message(content="That sound was already deleted.", view=None)
+            else:
+                await say(interaction, "That sound was already deleted.")
+            return
+        action = f"delete “{sound.name}” ({sound.duration:.1f} s, played {sound.plays}×)"
+        if not may_delete(interaction.user, sound):
+            await refuse(interaction, action,
+                         "Only the person who added it, or someone who can manage the server, can delete it.")
+            return
+        if step == "ask":
+            question = f"Delete **{sound.name}** for everyone? Its soundboard button goes too. This can't be undone."
+            if is_private(interaction.message):
+                await interaction.response.edit_message(content=question, view=panel.confirm_delete(sound_id))
+            else:
+                await interaction.response.send_message(question, view=panel.confirm_delete(sound_id), ephemeral=True)
+        elif step == "no":
+            await interaction.response.edit_message(content=f"Kept **{sound.name}**.", view=None)
+        else:
+            await interaction.response.edit_message(content=f"🗑️ Deleted **{sound.name}**.", view=None)
+            await self.delete_sound(interaction, sound, action)
+
+    async def delete_sound(self, interaction: discord.Interaction, sound: Sound, action: str) -> None:
+        """Delete a sound (the person may), then update the soundboard and its post in #clips."""
+        guild = interaction.guild
+        posts = await self.clip_posts(guild, sound.id) if guild else []  # find them while the sound still exists
+        self.library.delete(sound.guild_id, sound.id)
+        activity.record(interaction, action)
+        if guild is None:
+            return
+        await self.refresh_panels(guild)
+        for post in posts:  # no buttons left that would only say "deleted"
+            try:
+                await post.edit(content=f"🗑️ **{sound.name}** was deleted by {interaction.user.mention}.",
+                                attachments=[], view=None, allowed_mentions=discord.AllowedMentions.none())
+            except discord.HTTPException as e:
+                log.info("Couldn't update the deleted clip's post: %s", e)
+
+    async def clip_posts(self, guild: discord.Guild, sound_id: int) -> list[discord.Message]:
+        """Polly's posts in #clips with this sound's buttons (normally one), among the latest 500 messages."""
+        channel = self.updates_channel(guild)
+        if channel is None or self.user is None:
+            return []
+        wanted = panel.RENAME_ID.format(sound_id=sound_id)
+        found = []
+        try:
+            async for message in channel.history(limit=500):
+                if message.author.id == self.user.id and any(
+                        getattr(item, "custom_id", None) == wanted
+                        for row in message.components for item in getattr(row, "children", [])):
+                    found.append(message)
+        except discord.HTTPException as e:
+            log.info("Couldn't look through #%s: %s", channel, e)
+        return found
 
     async def rename_from_post(self, interaction: discord.Interaction, sound_id: int, new_name: str) -> None:
         """The rename form was sent: rename the sound, then put the new name on the post and the soundboard."""
@@ -985,6 +1097,16 @@ def trim_sound(current: Path, original: Path, cut_start: float, cut_end: float, 
     return len(leveled) / audio.SAMPLE_RATE, len(whole) / audio.SAMPLE_RATE
 
 
+def may_delete(user: discord.abc.User, sound: Sound) -> bool:
+    """The person who added a sound, or someone who can manage the server."""
+    return sound.added_by == user.id or (isinstance(user, discord.Member) and user.guild_permissions.manage_guild)
+
+
+def is_private(message: discord.Message | None) -> bool:
+    """Whether a button was pressed on a message only this person sees (Polly's private replies)."""
+    return message is not None and message.flags.ephemeral
+
+
 async def refuse(interaction: discord.Interaction, action: str, message: str) -> None:
     """Tell only this person why Polly won't do it, and note it in the activity log."""
     activity.refused(interaction, action, message)
@@ -1093,15 +1215,12 @@ def add_commands(bot: Polly) -> None:
         if sound is None:
             return
         action = f"delete “{sound.name}” ({sound.duration:.1f} s, played {sound.plays}×)"
-        user = interaction.user
-        if sound.added_by != user.id and not (isinstance(user, discord.Member) and user.guild_permissions.manage_guild):
+        if not may_delete(interaction.user, sound):
             await refuse(interaction, action,
                          "Only the person who added it, or someone who can manage the server, can delete it.")
             return
-        lib.delete(sound.guild_id, sound.id)
-        activity.record(interaction, action)
         await interaction.response.send_message(f"🗑️ Deleted **{sound.name}**.", ephemeral=True)
-        await bot.refresh_panels(interaction.guild)  # type: ignore[arg-type]
+        await bot.delete_sound(interaction, sound, action)
 
     @tree.command(description="Save the last few seconds of the voice call as a new sound")
     @app_commands.guild_only()
