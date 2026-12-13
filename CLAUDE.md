@@ -11,7 +11,7 @@ Milestone 1 (recording test) is done and milestone 2 (soundboard: upload, button
 ## Rules that don't change without a new decision record
 - **Everything happens in Discord, plus an optional web page.** Never propose an app that users must install (decision 0001).
 - **Voice is only for capturing clips. Playback is always buttons.** Never add "Polly, play X" (decision 0002).
-- **The real Polly runs always on the owner's Mac** from `polly-live` (a separate copy on `main`) with its own bot, and joins voice by itself; its soundboard channel is kept tidy (decision 0011). It lives in **Polly Lab** and is the only bot online day to day (decision 0017). After merging to `main`, run `python tools/live.py update`.
+- **The real Polly runs always on the owner's Mac** from `polly-live` (a separate copy on `main`) with its own bot, and joins voice by itself; its soundboard channel is kept tidy (decision 0011). It lives in **Polly Lab** and is the only bot: there is no test bot any more (decision 0018). After merging to `main`, run `python tools/live.py update`.
 - **Clip sources:** Polly's live clips. Clips from the collaborator's separate Craig-recording processor (decision 0008) are on hold until he wants them (decision 0013); `docs/clip-import-format.md` is the draft interface.
 - Check `docs/decisions/` before suggesting a change of direction. If a new decision is made, add a numbered file there (copy the format of the existing ones) and update this file if it changes a rule.
 
@@ -37,6 +37,6 @@ The friends read **`docs/how-polly-works.md`** on GitHub: a plain explanation pl
 - **Owner's PRs:** when the owner says to ship or merge, do it all in one step without retrying:
   `git push -u origin HEAD && gh pr create --fill && gh pr merge --merge --admin --delete-branch && git checkout main && git pull`
   (`--admin` uses the owner's admin bypass, which the ruleset allows. Skip `gh pr create` if a PR already exists for the branch.)
-- Test unshipped code with the **Polly Test** bot in Polly Lab (it posts only in `#test-soundboard` and `#test-clips`, because `POLLY_TEST_BOT=on` is in the working copy's `.env`), and stop the real Polly while it runs (`python tools/live.py stop`, then `start` afterwards) so they don't both clip (decision 0017).
+- Test unshipped code on the **real Polly**: `python tools/live.py try` (run in the background) stops the shipped Polly, runs the working copy with the live copy's token and data, and starts the shipped Polly again when stopped (decision 0018). Keep tries short: the friends are using it.
 - Code must work on both macOS and Windows: no hard-coded `/` or `\` paths and no shell-specific scripts without a cross-platform alternative.
 - Programming language: **Python** with discord.py (decision 0009). Recording through DAVE in Python is still unproven: prove it in a test server before building on it.

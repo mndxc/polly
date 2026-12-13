@@ -8,23 +8,22 @@ A Discord bot for three friends' gaming sessions. Polly sits in your voice chann
 
 **Status:** milestone 3, clipping: the soundboard works, and **🎬 Clip that** saves the last 15 seconds of the call as a new sound, with a picture of who talked when and menus on its post to trim it. Saying "clip that" in voice does the same, and Polly joins voice by itself. See [docs/roadmap.md](docs/roadmap.md).
 
-## Running Polly on your computer
-Use your own **test bot** in your own test server, never the real Polly.
+## Working on Polly
+There is only one bot, the real Polly (decision 0018). A branch is tried on it directly.
 
 1. Install **Python 3.12**. macOS also needs the opus audio library: `brew install opus` (Windows doesn't).
 2. In this folder, make a virtual environment and install the packages:
    - macOS: `python3.12 -m venv .venv` then `.venv/bin/python -m pip install -r requirements-dev.txt`
    - Windows: `py -3.12 -m venv .venv` then `.venv\Scripts\python -m pip install -r requirements-dev.txt`
-3. Copy `.env.example` to `.env` and put your test bot's token in it.
-4. Start Polly: `.venv/bin/python -m polly` (Windows: `.venv\Scripts\python -m polly`). Stop it with Ctrl+C.
-5. Run the tests: `.venv/bin/python -m pytest` (Windows: `.venv\Scripts\python -m pytest`).
+3. Run the tests: `.venv/bin/python -m pytest` (Windows: `.venv\Scripts\python -m pytest`).
+4. Try your branch in Discord: `python tools/live.py try`. It stops the always-on Polly, runs this folder as Polly (same bot, same sounds) until you press Ctrl+C, then starts the always-on Polly again.
 
 Slash commands can take a minute to show up in Discord the first time.
 
 ## Polly is always on
 The real Polly runs all the time on the owner's Mac (decision 0011). It starts when the Mac logs in, restarts itself if it crashes, keeps the Mac awake, and **joins your voice channel by itself** when you do. Nobody needs to type anything. It's offline only when the Mac is off, asleep with the lid closed, or logged out.
 
-It runs from a separate copy of the code, `polly-live` (next to this folder), that stays on `main`, with its own bot (**Polly**, not Polly Test), its own `.env` and its own `data/`. Control it with `tools/live.py` (macOS):
+It runs from a separate copy of the code, `polly-live` (next to this folder), that stays on `main`, with the bot's token in its `.env` and the sounds in its `data/`. Control it with `tools/live.py` (macOS):
 
 | Command | What it does |
 |---|---|
@@ -33,6 +32,7 @@ It runs from a separate copy of the code, `polly-live` (next to this folder), th
 | `python tools/live.py update` | Get the latest `main` and restart: do this after merging a pull request |
 | `python tools/live.py status` | Is it running, which version, and the last lines of its log |
 | `python tools/live.py log` / `restart` / `stop` | More of the log, restart, or stop it (and don't start at login) |
+| `python tools/live.py try` | Try this working copy (a branch) as Polly until Ctrl+C, then go back to the shipped version |
 
 ## Using Polly
 **New to Polly? Read [How to use Polly](docs/how-to-use-polly.md).** It's written for people who don't code.

@@ -21,7 +21,7 @@ def main() -> None:
     load_dotenv(ROOT / ".env")
     token = os.getenv("DISCORD_BOT_TOKEN")
     if not token:
-        sys.exit("DISCORD_BOT_TOKEN is missing. Copy .env.example to .env and put your test bot's token in it.")
+        sys.exit("DISCORD_BOT_TOKEN is missing. To try this copy as the real Polly, run: python tools/live.py try")
     data_dir = Path(os.getenv("POLLY_DATA_DIR") or ROOT / "data")
     sync = os.getenv("POLLY_SYNC_COMMANDS", "on").lower() not in ("off", "0", "false", "no")
     log_format = "%(asctime)s %(levelname)s %(name)s: %(message)s"

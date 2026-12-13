@@ -13,7 +13,7 @@ Red marks the clipping path. Saying "clip that" and pressing the button lead to 
 3. **Polly saves the last 15 seconds**, without the "clip that" itself: the voice of whoever said it goes quiet just as they start the phrase, while everyone else is kept. The clip is named *clip 1*, *clip 2*… and posted in the **#clips** channel with an MP3 to listen to and a caption of who said what in it.
 4. **Its button appears** on the soundboard. Its post in #clips also has a picture of the clip, with one row per person showing how loud they were, so you can see who talked when. Two menus, **Starts at** and **Ends at**, trim it, and ¼ s buttons fine-tune. The picture and the post's MP3 update each time, so you can listen before playing it to everyone. **Undo trim** brings back the whole clip. **Rename** gives its button a good name, and **Delete** removes it.
 
-Measured in the test server: a clip was posted 1.2 seconds after a pause, or 2.6–3.2 seconds when said mid-sentence. Anyone can clip again straight away, as often as things stay funny, even right after someone else. Each clip is always the full 15 seconds, so clips close together share some of the same moments. Only one person saying "clip that, clip that!" within 3 seconds makes one clip.
+Measured in Polly Lab: a clip was posted 1.2 seconds after a pause, or 2.6–3.2 seconds when said mid-sentence. Anyone can clip again straight away, as often as things stay funny, even right after someone else. Each clip is always the full 15 seconds, so clips close together share some of the same moments. Only one person saying "clip that, clip that!" within 3 seconds makes one clip.
 
 ## It joins and leaves by itself
 
@@ -29,7 +29,7 @@ The **#soundboard** channel has a start message with **Clip that**, **Add a soun
 
 ## Polly runs on a Mac that stays on
 
-The real Polly runs all the time on the owner's Mac: it starts when the Mac does, restarts itself after a crash and keeps the Mac from sleeping. New features are tried out first on a separate test bot, so the real Polly only gets changes that already work. The test bot only posts in its own channels, #test-soundboard and #test-clips, so every button in #soundboard and #clips is the real Polly's. (Buttons only work while the bot that posted them is running, so the test bot's buttons stop working when it's switched off.)
+The real Polly runs all the time on the owner's Mac: it starts when the Mac does, restarts itself after a crash and keeps the Mac from sleeping. There's only one Polly. New features are tried out on it for a few minutes before they're kept, so now and then Polly may restart, or behave a little differently while something is being tried.
 
 **Rename or delete any sound** (uploads too): press **Edit sounds** on the soundboard, pick the sound from the list, then **Rename** or **Delete**. Only the person who added a sound, or someone who can manage the server, can delete it.
 
