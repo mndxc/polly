@@ -93,3 +93,55 @@ def test_buffer_gives_recent_speech_by_person():
         buffer.add(222, 2, p)
     recent = buffer.recent(since=15.0)
     assert list(recent) == [2] and len(recent[2][0]) == 50
+
+
+# --- who said what (captions under clips) ---
+
+from polly.trigger import CAPTION_GAP, Transcript, Window  # noqa: E402
+
+
+def window(user_id: int, start: float, end: float) -> Window:
+    return Window(user_id, start, end, [])
+
+
+def test_captions_one_line_per_phrase_in_time_order():
+    t = Transcript()
+    t.add(window(1, 10.0, 12.0), words("ha ha ha"))  # 10.0–10.85
+    t.add(window(2, 10.5, 12.0), words("no way"))  # 10.5–10.85
+    t.add(window(1, 20.0, 22.0), words("clip that"))
+    assert t.lines(0, 30) == [(1, "ha ha ha"), (2, "no way"), (1, "clip that")]
+
+
+def test_repeated_words_are_kept():
+    t = Transcript()
+    t.add(window(1, 0.0, 3.0), words("yo yo yo yo yo"))
+    assert t.lines(0, 5) == [(1, "yo yo yo yo yo")]
+
+
+def test_overlapping_checks_dont_repeat_words():
+    t = Transcript()
+    t.add(window(1, 0.0, 4.0), words("one two three"))  # ends at 0.85
+    t.add(window(1, 0.6, 4.0), words("three four"))  # "three" again at 0.6, then "four" at 0.9
+    assert t.lines(0, 5) == [(1, "one two three four")]
+
+
+def test_captions_only_for_the_clip_and_not_for_people_left_out():
+    t = Transcript()
+    t.add(window(1, 0.0, 1.0), words("before"))
+    t.add(window(1, 10.0, 11.0), words("during"))
+    t.add(window(2, 10.0, 11.0), words("private"))
+    assert t.lines(5, 15, leave_out={2}) == [(1, "during")]
+
+
+def test_a_long_pause_starts_a_new_line():
+    t = Transcript()
+    t.add(window(1, 0.0, 1.0), words("first"))
+    t.add(window(1, 0.25 + CAPTION_GAP + 0.1, 3.0), words("second"))
+    assert t.lines(0, 5) == [(1, "first"), (1, "second")]
+
+
+def test_words_are_forgotten_after_a_minute():
+    t = Transcript()
+    t.add(window(1, 0.0, 1.0), words("old"))
+    t.add(window(1, 70.0, 71.0), words("new"))
+    assert t.lines(0, 100) == [(1, "new")]

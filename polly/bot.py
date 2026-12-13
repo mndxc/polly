@@ -26,8 +26,11 @@ log = logging.getLogger(__name__)
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 CLIP_SECONDS = 30  # what 🎬 Clip that saves; /clip can ask for 5 to 60
-ALREADY_CLIPPED_SECONDS = 3  # two people pressing Clip that at once make one clip
-VOICE_COOLDOWN_SECONDS = 10  # one person saying "clip that, clip that!" makes one clip
+# Clips never overlap (each starts where the last ended), so anyone can clip again straight away
+SHORTEST_NEW_CLIP = 1.0  # less new audio than this since the last clip isn't worth a clip (it's just "clip that")
+VOICE_COOLDOWN_SECONDS = 3  # one person saying "clip that, clip that!" makes one clip
+CAPTION_WAIT_SECONDS = 6  # how long a clip's post waits for speech still being turned into text
+MESSAGE_LIMIT = 2000  # Discord's longest message
 
 TIDY_AFTER_SECONDS = 60  # how long other messages stay below the soundboard before Polly removes them
 CLIPS_CHANNEL = "clips"  # Polly posts new clips and sounds in the text channel with this name
@@ -51,6 +54,8 @@ class Polly(discord.Client):
         self.buffers: dict[int, recorder.VoiceBuffer] = {}  # by server
         self._clip_locks: dict[int, asyncio.Lock] = {}
         self._last_clip: dict[int, tuple[float, str]] = {}  # server -> (when, clip name)
+        self._clipped_until: dict[int, float] = {}  # server -> where its last clip ended (a new one starts there)
+        self._transcripts: dict[int, trigger.Transcript] = {}  # by server: who said what in the last minute
         self._tasks: set[asyncio.Task] = set()
         self._panels_refreshed = False
         self._join_locks: dict[int, asyncio.Lock] = {}
@@ -146,7 +151,12 @@ class Polly(discord.Client):
     def _background(self, coro) -> None:
         task = asyncio.create_task(coro)
         self._tasks.add(task)  # keep a reference so it isn't cleaned up before it runs
-        task.add_done_callback(self._tasks.discard)
+        task.add_done_callback(self._background_done)
+
+    def _background_done(self, task: asyncio.Task) -> None:
+        self._tasks.discard(task)
+        if not task.cancelled() and task.exception() is not None:  # otherwise it would vanish without a trace
+            log.error("Background task %s failed", task.get_coro().__qualname__, exc_info=task.exception())
 
     async def on_message(self, message: discord.Message) -> None:
         if message.guild is None or not self.library.is_tidy(message.channel.id):
@@ -313,15 +323,10 @@ class Polly(discord.Client):
             await refuse(interaction, action, "I've only just started listening, so there's nothing to clip yet. "
                                               "Press 🎬 Clip that again after the next funny moment.")
             return
-        lock = self._clip_locks.setdefault(guild.id, asyncio.Lock())
-        last = self._last_clip.get(guild.id)
-        if lock.locked() or (last and time.monotonic() - last[0] < ALREADY_CLIPPED_SECONDS):
-            which = f"**{last[1]}**" if last and not lock.locked() else "that moment"
-            await refuse(interaction, action, f"Someone just clipped {which}.")
-            return
-        async with lock:
-            await self._make_clip(interaction, vc, seconds, action)
-        await self.refresh_panels(guild)
+        end = time.monotonic()  # the moment they pressed, even if another clip is still being saved
+        await interaction.response.defer(ephemeral=True, thinking=True)  # private: keeps the soundboard tidy
+        if await self._make_clip(interaction, vc, seconds, end, action):
+            await self.refresh_panels(guild)
 
     async def _save_clip(self, guild: discord.Guild, member: discord.abc.User, start: float, end: float,
                          folder: Path) -> tuple[Sound, float, Path]:
@@ -340,6 +345,7 @@ class Polly(discord.Client):
             raise
         lib.finish(sound.id, duration)
         self._last_clip[guild.id] = (time.monotonic(), sound.name)
+        self._clipped_until[guild.id] = end
         c = buffer.counts
         when = sorted(c.dave_failed_when)
         failures = f"{c.dave_failed} DAVE failures" + (
@@ -348,35 +354,40 @@ class Polly(discord.Client):
                  sound.name, duration, len(streams), c.kept, failures, c.unknown_speaker)
         return sound, duration, preview
 
-    async def _make_clip(self, interaction: discord.Interaction, vc, seconds: int, action: str) -> None:
+    async def _make_clip(self, interaction: discord.Interaction, vc, seconds: int, end: float, action: str) -> bool:
+        """Save the clip and post it. False if there was nothing new to clip."""
         guild, member = interaction.guild, interaction.user
         assert guild is not None
-        buffer = self.buffers[guild.id]
-        end = time.monotonic()
-        heard_for = end - (buffer.listening_since or end)
-        start = end - min(seconds, heard_for)
-        await interaction.response.defer(ephemeral=True, thinking=True)  # private: keeps the soundboard tidy
         with tempfile.TemporaryDirectory() as tmp:
             try:
-                sound, duration, preview = await self._save_clip(guild, member, start, end, Path(tmp))
+                async with self._clip_locks.setdefault(guild.id, asyncio.Lock()):  # one clip at a time, in order
+                    buffer = self.buffers.get(guild.id)
+                    if buffer is None:
+                        await refuse(interaction, action, "I've just left voice, so there's nothing to clip.")
+                        return False
+                    start, note = clip_start(end, seconds, buffer.listening_since, self._clipped_until.get(guild.id))
+                    if end - start < SHORTEST_NEW_CLIP:
+                        last = self._last_clip.get(guild.id)
+                        await refuse(interaction, action,
+                                     f"That moment is already in **{last[1] if last else 'the last clip'}**.")
+                        return False
+                    sound, duration, preview = await self._save_clip(guild, member, start, end, Path(tmp))
             except audio.AudioError:
-                message = f"Nobody said anything in the last {min(seconds, heard_for):.0f} seconds, so there's nothing to clip."
+                message = (f"Nobody said anything in the last {end - start:.0f} seconds{note}, "
+                           "so there's nothing to clip.")
                 activity.refused(interaction, action, message)
                 await interaction.followup.send(message)
-                return
+                return False
             except Exception:
                 log.exception("Clipping failed")
                 activity.failed(interaction, action, "see the error above")
                 await interaction.followup.send("Something went wrong making the clip.")
-                return
+                return False
             activity.record(interaction, f"{action} → “{sound.name}” ({duration:.1f} s) in #{vc.channel}")
-            note = "" if heard_for >= seconds else f" (Polly had only been listening for {heard_for:.0f} s)"
-            posted_in = await self.announce(
-                guild, vc.channel,
-                f"🎬 {member.mention} clipped the last {min(seconds, heard_for):.0f} seconds{note} → "
-                f"**{sound.name}** ({duration:.1f} s). Its button is on the soundboard.",
-                discord.File(preview),
-            )
+            news = (f"🎬 {member.mention} clipped the last {end - start:.0f} seconds{note} → "
+                    f"**{sound.name}** ({duration:.1f} s). Its button is on the soundboard.")
+            posted_in = await self.announce(guild, vc.channel, await self.with_captions(guild, news, start, end),
+                                            discord.File(preview))
             tips = "Give it a name with `/rename`. Too long? `/trim` cuts seconds off the start or end."
             if posted_in is not None:
                 await interaction.followup.send(f"🎬 Saved **{sound.name}** ({duration:.1f} s), posted in "
@@ -384,6 +395,7 @@ class Polly(discord.Client):
             else:
                 await interaction.followup.send(f"🎬 Saved **{sound.name}** ({duration:.1f} s). {tips}",
                                                 file=discord.File(preview), ephemeral=True)
+        return True
 
     # --- "Polly, clip that" ---
 
@@ -407,13 +419,17 @@ class Polly(discord.Client):
                 tracker = self._trackers.get(guild_id)
                 if tracker is None or tracker.since != since:  # Polly started listening again: start over
                     tracker = self._trackers[guild_id] = trigger.SpeechTracker(since)
+                    self._transcripts[guild_id] = trigger.Transcript()
+                transcript = self._transcripts[guild_id]
                 now = time.monotonic()
                 for window in tracker.due(buffer.recent(tracker.oldest(now)), now):
                     try:
-                        found, seconds = await loop.run_in_executor(executor, check_window, whisper, window)
+                        words, seconds = await loop.run_in_executor(executor, check_window, whisper, window)
                     except Exception:
                         log.exception("Speech recognition failed on %.1f s of speech", window.end - window.start)
                         continue
+                    transcript.add(window, words)
+                    found = trigger.find_phrase(words)
                     if found is None:
                         continue
                     said_at = window.start + found.end
@@ -423,6 +439,7 @@ class Polly(discord.Client):
                              time.monotonic() - said_at)
                     self._background(self.voice_clip(guild_id, window.user_id,
                                                      min(said_at + trigger.AFTER_PHRASE, time.monotonic())))
+                transcript.caught_up(tracker.checked_until)
 
     async def voice_clip(self, guild_id: int, user_id: int, end: float) -> None:
         """Someone said "clip that": save the CLIP_SECONDS before `end` and tell the call."""
@@ -430,6 +447,7 @@ class Polly(discord.Client):
         buffer = self.buffers.get(guild_id)
         vc = guild.voice_client if guild else None
         if guild is None or buffer is None or buffer.listening_since is None or vc is None:
+            log.info("Heard \"clip that\" but Polly had left voice by then, so no clip")
             return
         member = guild.get_member(user_id) or await guild.fetch_member(user_id)
         who = f"{member.name} ({member.id})"
@@ -438,33 +456,55 @@ class Polly(discord.Client):
             activity.polly(guild, f"{who} said “clip that” again: ignored, they just clipped")
             return
         self._said_clip_that[key] = time.monotonic()
-        lock = self._clip_locks.setdefault(guild.id, asyncio.Lock())
-        last = self._last_clip.get(guild.id)
-        if lock.locked() or (last and time.monotonic() - last[0] < ALREADY_CLIPPED_SECONDS):
-            activity.polly(guild, f"{who} said “clip that”: ignored, someone else just clipped that moment")
-            return
-        heard_for = end - buffer.listening_since
-        start = end - min(CLIP_SECONDS, heard_for)
-        async with lock:
-            with tempfile.TemporaryDirectory() as tmp:
-                try:
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                async with self._clip_locks.setdefault(guild.id, asyncio.Lock()):  # one clip at a time, in order
+                    if self.buffers.get(guild_id) is not buffer:
+                        log.info("Heard \"clip that\" but Polly had left voice by then, so no clip")
+                        return
+                    start, note = clip_start(end, CLIP_SECONDS, buffer.listening_since,
+                                             self._clipped_until.get(guild.id))
+                    if end - start < SHORTEST_NEW_CLIP:
+                        activity.polly(guild, f"{who} said “clip that”: ignored, that moment is already in the last clip")
+                        return
                     sound, duration, preview = await self._save_clip(guild, member, start, end, Path(tmp))
-                except audio.AudioError:
-                    return  # can't happen in practice: they just spoke
-                except Exception:
-                    log.exception("Clipping failed")
-                    activity.polly(guild, f"{who} said “clip that” FAILED: see the error above")
-                    return
-                activity.polly(guild, f"{who} said “clip that” → “{sound.name}” ({duration:.1f} s) in #{vc.channel}")
-                note = "" if heard_for >= CLIP_SECONDS else f" (Polly had only been listening for {heard_for:.0f} s)"
-                await self.announce(
-                    guild, vc.channel,
-                    f"🎬 {member.mention} said “clip that”: the last {min(CLIP_SECONDS, heard_for):.0f} seconds{note} "
+            except audio.AudioError:  # rare: they just spoke, unless that moment was already clipped
+                activity.polly(guild, f"{who} said “clip that”: ignored, nothing new to clip since the last clip")
+                return
+            except Exception:
+                log.exception("Clipping failed")
+                activity.polly(guild, f"{who} said “clip that” FAILED: see the error above")
+                return
+            activity.polly(guild, f"{who} said “clip that” → “{sound.name}” ({duration:.1f} s) in #{vc.channel}")
+            news = (f"🎬 {member.mention} said “clip that”: the last {end - start:.0f} seconds{note} "
                     f"→ **{sound.name}** ({duration:.1f} s). Its button is on the soundboard. "
-                    f"`/rename` names it, `/trim` shortens it.",
-                    discord.File(preview),
-                )
+                    f"`/rename` names it, `/trim` shortens it.")
+            await self.announce(guild, vc.channel, await self.with_captions(guild, news, start, end),
+                                discord.File(preview))
         await self.refresh_panels(guild)
+
+    async def with_captions(self, guild: discord.Guild, news: str, start: float, end: float) -> str:
+        """The clip's news plus who said what in it, once the speech in it has been turned into text.
+        Just the news if Polly isn't listening for "clip that" here (then nobody's speech is turned into text)."""
+        buffer, tracker = self.buffers.get(guild.id), self._trackers.get(guild.id)
+        transcript = self._transcripts.get(guild.id)
+        if buffer is None or tracker is None or transcript is None or tracker.since != buffer.listening_since:
+            return news
+        last_spoke: dict[int, float] = {}
+        for user_id, streams in buffer.recent(start).items():
+            spoke = [p.arrival for s in streams for p in s if p.arrival <= end and p.opus != recorder.OPUS_SILENCE]
+            if spoke:
+                last_spoke[user_id] = max(spoke)
+        deadline = time.monotonic() + CAPTION_WAIT_SECONDS
+        while time.monotonic() < deadline and any(
+                transcript.done_until.get(u, float("-inf")) < t for u, t in last_spoke.items()):
+            await asyncio.sleep(0.2)
+        names = {}
+        for user_id, _ in (lines := transcript.lines(start, end, self.library.left_out(guild.id))):
+            if user_id not in names:
+                member = guild.get_member(user_id)
+                names[user_id] = discord.utils.escape_markdown(member.display_name) if member else "Someone"
+        return add_captions(news, [(names[u], text) for u, text in lines])
 
     async def join(self, interaction: discord.Interaction, action: str) -> None:
         """Bring Polly into the member's voice channel and start listening."""
@@ -682,13 +722,36 @@ def make_clip(streams: list[list[recorder.Packet]], start: float, end: float, de
     return len(leveled) / audio.SAMPLE_RATE
 
 
-def check_window(whisper: trigger.Transcriber, window: trigger.Window) -> tuple[trigger.Word | None, float]:
-    """Turn one person's stretch of speech into text and look for "clip that". Returns (its "that", seconds taken).
-    What people said is never logged or kept."""
+def check_window(whisper: trigger.Transcriber, window: trigger.Window) -> tuple[list[trigger.Word], float]:
+    """Turn one person's stretch of speech into text. Returns (the words, seconds taken).
+    What people said is never logged; it is kept in memory for a minute for clip captions."""
     started = time.perf_counter()
     samples = recorder.render(window.streams, window.start, window.end, discord.opus.Decoder)
-    words = whisper.transcribe(trigger.for_whisper(samples))
-    return trigger.find_phrase(words), time.perf_counter() - started
+    return whisper.transcribe(trigger.for_whisper(samples)), time.perf_counter() - started
+
+
+def clip_start(end: float, seconds: float, listening_since: float | None,
+               last_clip_end: float | None) -> tuple[float, str]:
+    """Where a clip of the `seconds` before `end` starts, and a note for its post explaining a shorter one.
+    It never starts before the last clip ended, so one moment isn't in two clips."""
+    since = end if listening_since is None else listening_since
+    start, note = end - seconds, ""
+    if since > start:
+        start, note = since, f" (Polly had only been listening for {end - since:.0f} s)"
+    if last_clip_end is not None and last_clip_end > start:
+        start, note = min(last_clip_end, end), " (since the last clip)"
+    return start, note
+
+
+def add_captions(news: str, lines: list[tuple[str, str]]) -> str:
+    """The news, then one `> **Name:** words` line per phrase, cut short to fit in one message."""
+    text = news
+    for name, words in lines:
+        line = f"\n> **{name}:** {words}"
+        if len(text) + len(line) > MESSAGE_LIMIT - 4:
+            return text + "\n> …"
+        text += line
+    return text
 
 
 def trim_sound(current: Path, original: Path, cut_start: float, cut_end: float, preview: Path) -> tuple[float, float]:

@@ -23,13 +23,14 @@ If you press another sound while one is playing, the new one replaces the old on
 
 1. Polly is already in your voice channel: it joins by itself when you do.
 2. When something funny happens, just say **“Polly, clip that”**. (Plain “clip that” works too.) Or press **🎬 Clip that** on the soundboard.
-3. A moment later Polly posts the clip, for example *clip 3*, in the **#clips** channel, with a little player so you can listen to it first. Its button is on the soundboard too.
+3. A moment later Polly posts the clip, for example *clip 3*, in the **#clips** channel, with a little player so you can listen to it first, and a caption of who said what. Its button is on the soundboard too.
 4. **Give it a good name:** type `/rename`, pick *clip 3*, and type the new name.
 5. **Too long?** Type `/trim`, pick the sound, and say how many seconds to cut off the start (`cut_start`) and the end (`cut_end`). Polly shows you the result. If it's wrong, just run `/trim` again with different numbers: it always starts from the whole clip. `0` and `0` puts it back.
 
 Good to know:
 - While you're in voice, Polly is listening, but it only remembers the **last 60 seconds**, in memory. Nothing is saved unless someone clips, and it forgets everything when it leaves.
-- To hear “clip that”, Polly turns what you say into text **on its own computer** (nothing is sent to an outside company), checks it for the phrase, and throws the text away straight away.
+- To hear “clip that”, Polly turns what you say into text **on its own computer** (nothing is sent to an outside company) and checks it for the phrase. It keeps the text in memory for 60 seconds, like the audio, so a clip's post can show who said what. The only text ever saved is that caption under a clip.
+- **Clip as often as you like.** If someone clipped a few seconds ago, your clip starts where theirs ended, so nothing is in two clips.
 - **Don't want your voice in clips?** Type `/privacy` and choose *Leave me out of clips*.
 - Sounds Polly plays itself aren't in clips, only people's voices.
 

@@ -16,6 +16,9 @@ Lessons from the test clip bot (docs/status.md):
 - "clip" is sometimes heard as "flip", so both count.
 - The clip ends just after the phrase finishes, so "clip that" is heard at the end.
 - Cooldowns are per person.
+
+The words are also kept for the last minute (in memory only, like the audio),
+so each clip's post can show who said what (decision 0016).
 """
 
 from __future__ import annotations
@@ -46,6 +49,8 @@ LEAD_IN = 0.3  # audio kept from just before the speech started
 SHORTEST_SPEECH = 0.25  # shorter than this can't be "clip that" (a cough, a click)
 TOO_LATE = 20.0  # speech that waited this long to be checked is skipped (Whisper fell behind)
 AFTER_PHRASE = 0.25  # the clip runs on this long after "that", since Whisper's timings run a little early
+KEEP_WORDS_SECONDS = 60  # what people said is forgotten with their audio (decision 0003)
+CAPTION_GAP = 1.0  # a pause this long in someone's speech starts a new caption line
 
 # Words Whisper writes for "clip", then for "that". Whisper sometimes hears "clip" as "flip" (status.md).
 CLIP_WORDS = {"clip", "clips", "flip", "klip"}
@@ -117,6 +122,53 @@ class SpeechTracker:
     def heard(self, user_id: int, until: float) -> None:
         """The phrase was found up to here: don't check this speech again (no second clip from the overlap)."""
         self.checked_until[user_id] = max(self.checked_until.get(user_id, self.since), until)
+
+
+@dataclass(frozen=True)
+class Spoken:
+    """One word someone said, at its real time (time.monotonic() values)."""
+    user_id: int
+    start: float
+    end: float
+    text: str
+
+
+@dataclass
+class Transcript:
+    """What each person said in the last minute, for the who-said-what lines under a clip."""
+    keep_seconds: float = KEEP_WORDS_SECONDS
+    words: list[Spoken] = field(default_factory=list)
+    done_until: dict[int, float] = field(default_factory=dict)  # by person: their speech up to here is in `words`
+
+    def add(self, window: Window, words: list[Word]) -> None:
+        # Long speech is checked in overlapping pieces: skip words already kept from the previous piece
+        kept_until = max((w.end for w in self.words if w.user_id == window.user_id), default=float("-inf"))
+        for w in words:
+            start, end = window.start + w.start, window.start + w.end
+            if start >= kept_until - 0.1 and w.text.strip():
+                self.words.append(Spoken(window.user_id, start, end, w.text.strip()))
+        too_old = window.end - self.keep_seconds
+        self.words = [w for w in self.words if w.end >= too_old]
+
+    def caught_up(self, checked_until: dict[int, float]) -> None:
+        """Everything the tracker has handed out so far has been turned into text."""
+        for user_id, until in checked_until.items():
+            self.done_until[user_id] = max(self.done_until.get(user_id, float("-inf")), until)
+
+    def lines(self, start: float, end: float, leave_out: set[int] = frozenset()) -> list[tuple[int, str]]:
+        """(person, phrase) for the speech between two moments, one line per phrase, in time order."""
+        phrases: list[tuple[float, int, list[str]]] = []
+        last_end: dict[int, float] = {}
+        current: dict[int, list[str]] = {}
+        for w in sorted(self.words, key=lambda w: w.start):
+            if w.end <= start or w.start >= end or w.user_id in leave_out:
+                continue
+            if w.user_id not in current or w.start - last_end[w.user_id] >= CAPTION_GAP:
+                current[w.user_id] = []
+                phrases.append((w.start, w.user_id, current[w.user_id]))
+            current[w.user_id].append(w.text)
+            last_end[w.user_id] = w.end
+        return [(user_id, " ".join(texts)) for _, user_id, texts in phrases]
 
 
 def for_whisper(samples: np.ndarray) -> np.ndarray:

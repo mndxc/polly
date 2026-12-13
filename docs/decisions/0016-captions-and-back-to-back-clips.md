@@ -1,0 +1,8 @@
+# 0016: Clips show who said what, and can follow each other back to back
+**Date:** 2026-12-12 · **Status:** decided · **Changes:** "what people say is never written down" (how-polly-works) and the clip cooldowns from milestone 3
+
+**Captions.** Polly already turns each person's speech into text to listen for "clip that". It now keeps those words in memory for 60 seconds, like the audio (decision 0003), and adds them under each clip's post in #clips as `> **Name:** words` lines, one per phrase, in time order. The post waits up to 6 seconds for speech still being turned into text. Repeated words are kept as said. People who used `/privacy` never appear. Words are never put in the log. A server with `/voiceclip off` gets no captions, because its speech isn't turned into text.
+
+**No overlapping clips; no waiting between them.** Each clip starts where the last clip in that server ended (or 30 seconds back, if that's later), so one moment is never in two clips. Before, a clip 18 seconds after another held all of the first one again. With that, the old blocks are gone: anyone can clip right after someone else, and clips queue up and are saved in order. Two guards stay: one person saying "clip that" twice within 3 seconds makes one clip (was 10), and a clip with less than 1 second of new audio is skipped, since it would only hold "clip that" itself.
+
+**Why:** the owner was getting "doubles" (each clip repeating the last), liked the who-said-what captions from the old test clip bot, and wants something that stays funny to be clippable again and again, including when the funny part comes just after someone else's clip.
