@@ -104,12 +104,16 @@ class VoiceBuffer:
 
     def snapshot(self) -> list[list[Packet]]:
         """A copy of what's kept right now, one list per audio stream."""
+        return [packets for _, packets in self.snapshot_by_user()]
+
+    def snapshot_by_user(self) -> list[tuple[int, list[Packet]]]:
+        """A copy of what's kept right now: (whose it is, packets) per audio stream."""
         with self._lock:
             too_old = self.clock() - self.keep_seconds
             for ssrc in [s for s, stream in self._streams.items()
                          if not stream.packets or stream.packets[-1].arrival < too_old]:
                 del self._streams[ssrc]
-            return [list(stream.packets) for stream in self._streams.values()]
+            return [(stream.user_id, list(stream.packets)) for stream in self._streams.values()]
 
     def recent(self, since: float) -> dict[int, list[list[Packet]]]:
         """Packets that arrived after `since`, by person (a list of audio streams each), for listening for "clip that"."""

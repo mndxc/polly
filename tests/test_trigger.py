@@ -4,7 +4,7 @@ import numpy as np
 
 from polly.recorder import FRAME_SAMPLES, OPUS_SILENCE, Packet, VoiceBuffer
 from polly.trigger import (LONGEST_WINDOW, OVERLAP, PAUSE_SECONDS, SpeechTracker, Word, find_phrase,
-                           for_whisper)
+                           find_trigger, for_whisper)
 
 
 def words(text: str) -> list[Word]:
@@ -14,6 +14,13 @@ def words(text: str) -> list[Word]:
 def test_finds_the_phrase_and_its_end():
     found = find_phrase(words("Ha ha ha, Polly, clip that! That was great"))
     assert found is not None and found.text == " that!" and found.end == 5 * 0.3 + 0.25
+
+
+def test_the_whole_phrase_includes_polly_just_before():
+    first, last = find_trigger(words("that was great Polly, clip that!"))
+    assert first.text == " Polly," and last.text == " that!"
+    first, _ = find_trigger(words("that was great clip that"))
+    assert first.text == " clip"
 
 
 def test_phrase_variants_whisper_writes():
@@ -93,3 +100,69 @@ def test_buffer_gives_recent_speech_by_person():
         buffer.add(222, 2, p)
     recent = buffer.recent(since=15.0)
     assert list(recent) == [2] and len(recent[2][0]) == 50
+
+
+# --- who said what (captions under clips) ---
+
+from polly.trigger import CAPTION_GAP, Transcript, Window  # noqa: E402
+
+
+def window(user_id: int, start: float, end: float) -> Window:
+    return Window(user_id, start, end, [])
+
+
+def test_captions_one_line_per_phrase_in_time_order():
+    t = Transcript()
+    t.add(window(1, 10.0, 12.0), words("ha ha ha"))  # 10.0–10.85
+    t.add(window(2, 10.5, 12.0), words("no way"))  # 10.5–10.85
+    t.add(window(1, 20.0, 22.0), words("clip that"))
+    assert t.lines(0, 30) == [(1, "ha ha ha"), (2, "no way"), (1, "clip that")]
+
+
+def test_a_lone_exclamation_mark_isnt_a_caption():
+    t = Transcript()
+    t.add(window(1, 0.0, 1.0), words("!"))  # what Whisper's hint can turn a breath into
+    t.add(window(1, 5.0, 7.0), words("so funny!"))
+    assert t.lines(0, 10) == [(1, "so funny!")]
+
+
+def test_repeated_words_are_kept():
+    t = Transcript()
+    t.add(window(1, 0.0, 3.0), words("yo yo yo yo yo"))
+    assert t.lines(0, 5) == [(1, "yo yo yo yo yo")]
+
+
+def test_overlapping_checks_dont_repeat_words():
+    t = Transcript()
+    t.add(window(1, 0.0, 4.0), words("one two three"))  # ends at 0.85
+    t.add(window(1, 0.6, 4.0), words("three four"))  # "three" again at 0.6, then "four" at 0.9
+    assert t.lines(0, 5) == [(1, "one two three four")]
+
+
+def test_captions_only_for_the_clip_and_not_for_people_left_out():
+    t = Transcript()
+    t.add(window(1, 0.0, 1.0), words("before"))
+    t.add(window(1, 10.0, 11.0), words("during"))
+    t.add(window(2, 10.0, 11.0), words("private"))
+    assert t.lines(5, 15, leave_out={2}) == [(1, "during")]
+
+
+def test_a_long_pause_starts_a_new_line():
+    t = Transcript()
+    t.add(window(1, 0.0, 1.0), words("first"))
+    t.add(window(1, 0.25 + CAPTION_GAP + 0.1, 3.0), words("second"))
+    assert t.lines(0, 5) == [(1, "first"), (1, "second")]
+
+
+def test_words_are_forgotten_after_a_minute():
+    t = Transcript()
+    t.add(window(1, 0.0, 1.0), words("old"))
+    t.add(window(1, 70.0, 71.0), words("new"))
+    assert t.lines(0, 100) == [(1, "new")]
+
+
+def test_captions_leave_out_the_speakers_clip_that_but_not_others():
+    t = Transcript()
+    t.add(window(1, 10.0, 12.0), words("so funny clip that"))  # "clip" at 10.6
+    t.add(window(2, 10.0, 12.0), words("ha ha ha ha"))  # talking over it
+    assert t.lines(0, 20, cut=(1, 10.6)) == [(1, "so funny"), (2, "ha ha ha ha")]

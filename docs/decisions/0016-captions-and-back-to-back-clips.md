@@ -1,0 +1,12 @@
+# 0016: Clips show who said what, leave out "clip that", and can follow each other back to back
+**Date:** 2026-12-12 · **Status:** decided · **Changes:** "what people say is never written down" (how-polly-works) and the clip cooldowns from milestone 3
+
+**Captions.** Polly already turns each person's speech into text to listen for "clip that". It now keeps those words in memory for 60 seconds, like the audio (decision 0003), and adds them under each clip's post in #clips as `> **Name:** words` lines, one per phrase, in time order. The post waits up to 6 seconds for speech still being turned into text. Repeated words are kept as said. People who used `/privacy` never appear. Words are never put in the log. A server with `/voiceclip off` gets no captions, because its speech isn't turned into text.
+
+**"Clip that" is left out of voice clips.** The voice of the person who said it is muted from the start of the phrase ("Polly" included, if they said it just before). Nothing else is removed: everyone else's audio is kept, even while they talk over it, and the speaker's words before the phrase stay whole. Whisper's timing for "clip" runs a little early, so Polly cuts at the first quiet moment from just before that time (the short silence before the "k"), not at the quietest one ("clip" has another silence inside it, before the "p"). Tested on the owner's real clips: each kept its last real words and lost the whole phrase. The phrase is left out of the caption too. Clips made with the button or `/clip` are unchanged.
+
+**Clips may overlap, and anyone can clip straight away.** Every clip is the full 30 seconds (or as long as Polly has been listening), even right after another clip, so clips close together share moments. The old "someone just clipped" blocks are gone: clips queue up and are saved in order. One person saying "clip that" twice within 3 seconds still makes one clip (was 10).
+
+**Considered and dropped:** starting each clip where the last one ended, so no moment is in two clips. It fixed the "doubles" (each clip repeating the last one) but loses the set-up when a second funny moment builds on the first; the owner chose overlap for now. A later option is overlap by only a few seconds.
+
+**Why:** the owner liked the who-said-what captions from the old test clip bot, didn't want "clip that" at the end of every clip, and wants something that stays funny to be clippable again and again, including when the funny part comes just after someone else's clip.

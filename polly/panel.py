@@ -104,7 +104,7 @@ HELP_TEXT = """\
 1. Say **“Polly, clip that”** out loud, or press **🎬 Clip that** (or type `/clip`). Polly is already in your voice channel: it joins when you do.
 2. The last 30 seconds of the call become a new sound called *clip 1*, *clip 2*… Quiet bits at the start and end are cut off.
 3. Give it a better name with `/rename`. Too long? `/trim` cuts seconds off the start or end. Trimming always starts from the whole clip, so you can try again.
-It only remembers the last 60 seconds, and nothing is saved unless someone clips. `/privacy` leaves you out of clips. `/voiceclip off` stops “clip that” from working in this server.
+It only remembers the last 60 seconds, and nothing is saved unless someone clips. The “clip that” itself is left out, and the post shows who said what. `/privacy` leaves you out of clips. `/voiceclip off` stops “clip that” from working in this server.
 
 **Add a sound**
 1. Press **➕ Add a sound**.

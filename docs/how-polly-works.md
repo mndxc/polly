@@ -10,10 +10,10 @@ Red marks the clipping path. Saying "clip that" and pressing the button lead to 
 
 1. **Someone says "clip that".** No need to say "Polly" first. "Flip that" also counts, because Whisper (the speech recognition) sometimes mishears it.
 2. **Whisper hears it.** Each person's speech is checked separately, so talking over each other doesn't confuse it. A check takes 0.3–0.5 seconds.
-3. **Polly saves the last 30 seconds.** The clip is named *clip 1*, *clip 2*… and posted in the **#clips** channel with an MP3 to listen to.
+3. **Polly saves the last 30 seconds**, without the "clip that" itself: the voice of whoever said it goes quiet just as they start the phrase, while everyone else is kept. The clip is named *clip 1*, *clip 2*… and posted in the **#clips** channel with an MP3 to listen to and a caption of who said what in it.
 4. **Its button appears** on the soundboard. `/rename` names it, `/trim` shortens it.
 
-Measured in the test server: a clip was posted 1.2 seconds after a pause, or 2.6–3.2 seconds when said mid-sentence. If one person says it twice within 10 seconds, they get one clip, and two people saying it at once also get one.
+Measured in the test server: a clip was posted 1.2 seconds after a pause, or 2.6–3.2 seconds when said mid-sentence. Anyone can clip again straight away, as often as things stay funny, even right after someone else. Each clip is always the full 30 seconds, so clips close together share some of the same moments. Only one person saying "clip that, clip that!" within 3 seconds makes one clip.
 
 ## It joins and leaves by itself
 
@@ -21,7 +21,7 @@ When someone joins voice, Polly joins the busiest voice channel (never the AFK o
 
 ## Audio is forgotten after 60 seconds
 
-Polly keeps the compressed audio in memory only and saves nothing until someone clips. What people say is never written down: the log only notes who said "clip that". `/privacy` leaves your voice out of clips, and `/voiceclip off` turns off the spoken trigger for the server.
+Polly keeps the compressed audio in memory only and saves nothing until someone clips. The words Whisper hears are also kept in memory for just 60 seconds, so a clip's post can show who said what in it. Those captions are the only place they're ever written down; the log only notes who said "clip that". `/privacy` leaves your voice out of clips, and `/voiceclip off` turns off the spoken trigger for the server.
 
 ## The soundboard is a channel of buttons
 

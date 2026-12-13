@@ -45,10 +45,10 @@
 
 <rect x="560" y="210" width="230" height="122" rx="8" fill="#c8371e" fill-opacity=".1" stroke="#c8371e" stroke-width="2"/>
 <text x="675" y="238" text-anchor="middle" font-size="16" font-weight="700">Makes the clip</text>
-<text x="675" y="260" text-anchor="middle">last 30 s, ending just after "that"</text>
+<text x="675" y="260" text-anchor="middle">last 30 s, minus the "clip that"</text>
 <text x="675" y="280" text-anchor="middle" fill="#5b5650">unlocks Discord's encryption,</text>
 <text x="675" y="298" text-anchor="middle" fill="#5b5650">mixes everyone, trims silence,</text>
-<text x="675" y="316" text-anchor="middle" fill="#5b5650">evens out the volume</text>
+<text x="675" y="316" text-anchor="middle" fill="#5b5650">evens the volume, adds captions</text>
 <line x1="675" y1="142" x2="675" y2="206" stroke="#c8371e" stroke-width="2" marker-end="url(#arR)"/>
 <text x="684" y="180" fill="#c8371e" font-weight="600">heard it</text>
 <line x1="500" y1="300" x2="556" y2="290" stroke="#141210" stroke-width="2" marker-end="url(#ar)"/>

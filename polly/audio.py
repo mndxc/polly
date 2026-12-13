@@ -146,6 +146,42 @@ def trim_silence(samples: np.ndarray) -> np.ndarray | None:
     return samples[start:end]
 
 
+PHRASE_SEARCH = (0.05, 0.35)  # look this far before and after where Whisper says "clip that" starts
+FADE_SECONDS = 0.01
+
+
+def phrase_start(samples: np.ndarray, at: float) -> int:
+    """Where the speaker really starts "clip that", in samples, from Whisper's guess `at` (seconds).
+
+    Whisper's timings run a little early. Every word starting with "k" (or "p") begins with a moment of
+    silence, so the first quiet moment from just before Whisper's guess is the gap before the phrase.
+    Not the quietest one: "clip" has another silence inside it, just before the "p". Tested on real clips.
+    """
+    frame = SAMPLE_RATE // 100
+    lo = max(0, int((at - PHRASE_SEARCH[0]) * SAMPLE_RATE))
+    hi = min(len(samples), int((at + PHRASE_SEARCH[1]) * SAMPLE_RATE))
+    quiet = 10 ** (SILENCE_DB / 20)
+    best, best_at = float("inf"), lo
+    for i in range(lo, hi - frame + 1, frame // 2):
+        level = float(np.sqrt((samples[i:i + frame] ** 2).mean()))
+        if level < quiet:
+            return i
+        if level < best:
+            best, best_at = level, i
+    return best_at  # never quiet: the quietest moment
+
+
+def mute_from(samples: np.ndarray, index: int) -> np.ndarray:
+    """Silence everything from `index` on, with a very short fade so there's no click."""
+    out = samples.copy()
+    index = max(0, min(index, len(out)))
+    fade = min(int(FADE_SECONDS * SAMPLE_RATE), index)
+    ramp = np.linspace(1, 0, fade, dtype=np.float32)
+    out[index - fade:index] *= ramp[:, None] if out.ndim == 2 else ramp
+    out[index:] = 0
+    return out
+
+
 def cut(samples: np.ndarray, cut_start: float, cut_end: float) -> np.ndarray:
     """Remove seconds from the start and the end. Raises AudioError if too little would be left."""
     if cut_start < 0 or cut_end < 0:

@@ -14,8 +14,12 @@ Lessons from the test clip bot (docs/status.md):
 - Whisper must never retry when it thinks it repeated itself: we really do say
   "yo yo yo yo". One attempt at temperature 0, plus a generous output cap.
 - "clip" is sometimes heard as "flip", so both count.
-- The clip ends just after the phrase finishes, so "clip that" is heard at the end.
+- The clip ends just after the phrase finishes, but the voice of whoever said it
+  is muted from the start of the phrase, so "clip that" isn't in the clip.
 - Cooldowns are per person.
+
+The words are also kept for the last minute (in memory only, like the audio),
+so each clip's post can show who said what (decision 0016).
 """
 
 from __future__ import annotations
@@ -46,13 +50,20 @@ LEAD_IN = 0.3  # audio kept from just before the speech started
 SHORTEST_SPEECH = 0.25  # shorter than this can't be "clip that" (a cough, a click)
 TOO_LATE = 20.0  # speech that waited this long to be checked is skipped (Whisper fell behind)
 AFTER_PHRASE = 0.25  # the clip runs on this long after "that", since Whisper's timings run a little early
+KEEP_WORDS_SECONDS = 60  # what people said is forgotten with their audio (decision 0003)
+CAPTION_GAP = 1.0  # a pause this long in someone's speech starts a new caption line
 
 # Words Whisper writes for "clip", then for "that". Whisper sometimes hears "clip" as "flip" (status.md).
 CLIP_WORDS = {"clip", "clips", "flip", "klip"}
 THAT_WORDS = {"that", "this", "dat"}
-# A hint for Whisper so it expects the phrase and spells it the usual way. Tested: it doesn't make
-# Whisper imagine the phrase in noise or silence.
+POLLY_WORDS = {"polly", "poly", "pauly", "paulie", "pollie"}  # "Polly" just before is part of the phrase
+# A hint for Whisper so it expects the phrase and spells it the usual way. It doesn't make Whisper imagine
+# the phrase in noise or silence, but it can in a short unclear sound (an "mm", a breath): it heard
+# "clip that!" and "!" there in a test. So a short sound heard as "clip that" is checked again without it.
+# Longer speech isn't: there the hint didn't imagine the phrase, and without it Whisper sometimes misses
+# a real one ("every real clip that…" came out as "…that").
 PROMPT = "Polly, clip that!"
+RECHECK_SHORTER_THAN = 2.0  # seconds
 
 
 @dataclass(frozen=True)
@@ -62,14 +73,23 @@ class Word:
     end: float
 
 
-def find_phrase(words: list[Word]) -> Word | None:
-    """The "that" of the first "clip that" in what someone said, or None."""
+def find_trigger(words: list[Word]) -> tuple[Word, Word] | None:
+    """The first and last word of the first "(Polly,) clip that" in what someone said, or None."""
     # "clip-that" can come as one word: split on anything that isn't a letter, keeping each part's timing
     parts = [(part, w) for w in words for part in re.split(r"[^a-z]+", w.text.lower()) if part]
-    for (first, _), (second, word) in zip(parts, parts[1:]):
+    for i in range(len(parts) - 1):
+        (first, clip), (second, that) = parts[i], parts[i + 1]
         if first in CLIP_WORDS and second in THAT_WORDS:
-            return word
+            if i > 0 and parts[i - 1][0] in POLLY_WORDS:
+                clip = parts[i - 1][1]
+            return clip, that
     return None
+
+
+def find_phrase(words: list[Word]) -> Word | None:
+    """The "that" of the first "clip that" in what someone said, or None."""
+    found = find_trigger(words)
+    return found[1] if found else None
 
 
 @dataclass(frozen=True)
@@ -117,6 +137,57 @@ class SpeechTracker:
     def heard(self, user_id: int, until: float) -> None:
         """The phrase was found up to here: don't check this speech again (no second clip from the overlap)."""
         self.checked_until[user_id] = max(self.checked_until.get(user_id, self.since), until)
+
+
+@dataclass(frozen=True)
+class Spoken:
+    """One word someone said, at its real time (time.monotonic() values)."""
+    user_id: int
+    start: float
+    end: float
+    text: str
+
+
+@dataclass
+class Transcript:
+    """What each person said in the last minute, for the who-said-what lines under a clip."""
+    keep_seconds: float = KEEP_WORDS_SECONDS
+    words: list[Spoken] = field(default_factory=list)
+    done_until: dict[int, float] = field(default_factory=dict)  # by person: their speech up to here is in `words`
+
+    def add(self, window: Window, words: list[Word]) -> None:
+        # Long speech is checked in overlapping pieces: skip words already kept from the previous piece
+        kept_until = max((w.end for w in self.words if w.user_id == window.user_id), default=float("-inf"))
+        for w in words:
+            start, end = window.start + w.start, window.start + w.end
+            if start >= kept_until - 0.1 and any(c.isalnum() for c in w.text):  # not a lone "!" from the hint
+                self.words.append(Spoken(window.user_id, start, end, w.text.strip()))
+        too_old = window.end - self.keep_seconds
+        self.words = [w for w in self.words if w.end >= too_old]
+
+    def caught_up(self, checked_until: dict[int, float]) -> None:
+        """Everything the tracker has handed out so far has been turned into text."""
+        for user_id, until in checked_until.items():
+            self.done_until[user_id] = max(self.done_until.get(user_id, float("-inf")), until)
+
+    def lines(self, start: float, end: float, leave_out: set[int] = frozenset(),
+              cut: tuple[int, float] | None = None) -> list[tuple[int, str]]:
+        """(person, phrase) for the speech between two moments, one line per phrase, in time order.
+        `cut` (person, moment) leaves out what that person said from then on: their "clip that"."""
+        phrases: list[tuple[float, int, list[str]]] = []
+        last_end: dict[int, float] = {}
+        current: dict[int, list[str]] = {}
+        for w in sorted(self.words, key=lambda w: w.start):
+            if w.end <= start or w.start >= end or w.user_id in leave_out:
+                continue
+            if cut and w.user_id == cut[0] and w.start >= cut[1] - 0.01:
+                continue
+            if w.user_id not in current or w.start - last_end[w.user_id] >= CAPTION_GAP:
+                current[w.user_id] = []
+                phrases.append((w.start, w.user_id, current[w.user_id]))
+            current[w.user_id].append(w.text)
+            last_end[w.user_id] = w.end
+        return [(user_id, " ".join(texts)) for _, user_id, texts in phrases]
 
 
 def for_whisper(samples: np.ndarray) -> np.ndarray:
@@ -168,7 +239,9 @@ class Transcriber:
         self.transcribe(np.zeros(WHISPER_RATE, dtype=np.float32))
         log.info("Listening for \"clip that\" with %s (ready in %.1f s)", self.description, time.perf_counter() - started)
 
-    def transcribe(self, audio: np.ndarray) -> list[Word]:
+    def transcribe(self, audio: np.ndarray, hint: bool = True) -> list[Word]:
+        """The words in `audio`, with their timings. `hint=False` leaves out the "Polly, clip that!" hint."""
+        prompt = PROMPT if hint else None
         cap = min(224, 30 + int(len(audio) / WHISPER_RATE * 20))  # generous: ~20 word pieces per second
         if self.graphics_chip:
             import mlx_whisper
@@ -177,7 +250,7 @@ class Transcriber:
             repo = name if "/" in name else f"mlx-community/whisper-{name}-mlx"
             result = mlx_whisper.transcribe(
                 audio, path_or_hf_repo=repo, language="en", temperature=0.0, condition_on_previous_text=False,
-                initial_prompt=PROMPT, word_timestamps=True, verbose=None, sample_len=cap)
+                initial_prompt=prompt, word_timestamps=True, verbose=None, sample_len=cap)
             return [Word(w["word"], w["start"], w["end"])
                     for s in result["segments"] for w in s.get("words", [])]
         if self._faster is None:
@@ -186,5 +259,5 @@ class Transcriber:
             self._faster = WhisperModel(self._model_name(), device="cpu", compute_type="int8")
         segments, _ = self._faster.transcribe(
             audio, language="en", beam_size=1, temperature=0.0, condition_on_previous_text=False,
-            initial_prompt=PROMPT, word_timestamps=True, vad_filter=False, max_new_tokens=cap)
+            initial_prompt=prompt, word_timestamps=True, vad_filter=False, max_new_tokens=cap)
         return [Word(w.word, w.start, w.end) for s in segments for w in (s.words or [])]

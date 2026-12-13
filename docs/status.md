@@ -2,6 +2,18 @@
 
 Newest first. Update this at the end of each work session so the other developer (and their Claude) can pick up where things stand.
 
+## 2026-12-12: No more false or double "clip that" clips; one bot online (owner)
+**Done**
+- **Two bots were in Polly Lab.** The real Polly was still in Polly Lab, so every "clip that" made a clip from each bot. Decision 0017: from now on only the real Polly is online, in Polly Lab, running `main`; Polly Test is started only to try unshipped code, with the real Polly stopped meanwhile.
+- **False "clip that" from short sounds.** Whisper's "Polly, clip that!" hint made it hear "clip that!" (and a lone "!") in 0.7 s sounds like a breath or "hmm", making extra clips 10–13 s after a real one. Now a sound under 2 s heard as "clip that" is checked again without the hint and only clips if it's still there. Longer speech isn't rechecked: without the hint Whisper missed a real "every real clip that…".
+- **Lone "!" left out of captions.**
+- **One phrase heard twice made two clips.** Long speech is checked in overlapping pieces, so a phrase near a piece's edge was found twice, 4.7 s apart by the clock. The 3-second "said it again" rule now counts from when the phrase was said.
+- Tested live with Polly Test: reading 7 "clip that"s aloud (one of them "clip that, clip that!") made exactly 7 clips; two short false alarms were ignored.
+
+**Next**
+- Owner: invite the real Polly back into Polly Lab (it was kicked during testing): Developer Portal → the Polly app → OAuth2 → URL Generator.
+- The two-person "clip that" test, then milestone 3 is done.
+
 ## 2026-12-12: Clip news in #clips, soundboard sets itself up (owner)
 **Done**
 - **Polly's news goes to `#clips`** (decision 0015): new clips (said or pressed), uploads and the "listening" notice. Falls back to the voice channel's chat if the server has no `#clips` Polly can post in.
