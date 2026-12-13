@@ -27,7 +27,7 @@ log = logging.getLogger(__name__)
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 CLIP_SECONDS = 30  # what 🎬 Clip that saves; /clip can ask for 5 to 60
 # Anyone can clip straight after someone else (clips may overlap); clips are saved one at a time, in order
-VOICE_COOLDOWN_SECONDS = 3  # one person saying "clip that, clip that!" makes one clip
+VOICE_COOLDOWN_SECONDS = 3  # one person saying "clip that, clip that!" (or one phrase heard twice) makes one clip
 CAPTION_WAIT_SECONDS = 6  # how long a clip's post waits for speech still being turned into text
 MESSAGE_LIMIT = 2000  # Discord's longest message
 
@@ -59,7 +59,7 @@ class Polly(discord.Client):
         self._join_locks: dict[int, asyncio.Lock] = {}
         self._tidy_warned: set[int] = set()  # servers already told (in the log) that Polly can't delete messages
         self._trackers: dict[int, trigger.SpeechTracker] = {}  # by server: whose speech is checked for "clip that"
-        self._said_clip_that: dict[tuple[int, int], float] = {}  # (server, person) -> when they last said it
+        self._said_clip_that: dict[tuple[int, int], float] = {}  # (server, person) -> when their last clipped "clip that" began
         self.voice_trigger = os.getenv("POLLY_VOICE_TRIGGER", "on").lower() not in ("off", "0", "false", "no")
         self.tree.on_error = self.on_command_error  # type: ignore[method-assign]
         add_commands(self)
@@ -444,13 +444,17 @@ class Polly(discord.Client):
         if guild is None or buffer is None or buffer.listening_since is None or vc is None:
             log.info("Heard \"clip that\" but Polly had left voice by then, so no clip")
             return
+        # Measured from when they said it, not when Polly finished checking: long speech is checked in
+        # overlapping pieces, so one phrase can be heard twice, seconds apart
+        key = (guild_id, user_id)
+        repeat = abs(phrase_from - self._said_clip_that.get(key, -1e9)) < VOICE_COOLDOWN_SECONDS
+        if not repeat:
+            self._said_clip_that[key] = phrase_from
         member = guild.get_member(user_id) or await guild.fetch_member(user_id)
         who = f"{member.name} ({member.id})"
-        key = (guild_id, user_id)
-        if time.monotonic() - self._said_clip_that.get(key, -1e9) < VOICE_COOLDOWN_SECONDS:
+        if repeat:
             activity.polly(guild, f"{who} said “clip that” again: ignored, they just clipped")
             return
-        self._said_clip_that[key] = time.monotonic()
         with tempfile.TemporaryDirectory() as tmp:
             try:
                 async with self._clip_locks.setdefault(guild.id, asyncio.Lock()):  # one clip at a time, in order
