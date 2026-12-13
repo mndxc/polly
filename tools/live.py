@@ -24,6 +24,7 @@ import os
 import plistlib
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
@@ -82,7 +83,8 @@ def setup() -> None:
               "Then run: python tools/live.py start")
 
 
-def write_plist() -> None:
+def write_plist() -> bool:
+    """Write the launch agent's settings. Returns True if they changed."""
     LOG.parent.mkdir(parents=True, exist_ok=True)
     PLIST.parent.mkdir(parents=True, exist_ok=True)
     plist = {
@@ -100,13 +102,35 @@ def write_plist() -> None:
         "StandardErrorPath": str(CRASH_LOG),
         "ProcessType": "Interactive",  # don't let macOS slow it down in the background
     }
-    with PLIST.open("wb") as f:
-        plistlib.dump(plist, f)
+    new = plistlib.dumps(plist)
+    if PLIST.exists() and PLIST.read_bytes() == new:
+        return False
+    PLIST.write_bytes(new)
+    return True
 
 
 def is_loaded() -> bool:
     return run("launchctl", "print", f"{DOMAIN}/{LABEL}", check=False, quiet=True,
                capture_output=True).returncode == 0
+
+
+def wait_until_unloaded(limit: float = 40) -> None:
+    """bootout returns before macOS has finished stopping Polly (it gets up to 20 s to
+    leave voice). Starting it again too early fails with "error 5", so wait."""
+    end = time.monotonic() + limit
+    while is_loaded() and time.monotonic() < end:
+        time.sleep(0.5)
+
+
+def bootstrap(tries: int = 5) -> None:
+    for attempt in range(1, tries + 1):
+        result = run("launchctl", "bootstrap", DOMAIN, PLIST, check=False, quiet=attempt > 1)
+        if result.returncode == 0 or is_loaded():
+            return
+        if attempt < tries:
+            print(f"macOS isn't ready to start Polly yet; trying again in 3 s ({attempt}/{tries})…")
+            time.sleep(3)
+    sys.exit("Couldn't start Polly. Try: python tools/live.py start")
 
 
 def start() -> None:
@@ -117,7 +141,8 @@ def start() -> None:
     write_plist()
     if is_loaded():
         run("launchctl", "bootout", f"{DOMAIN}/{LABEL}", check=False)
-    run("launchctl", "bootstrap", DOMAIN, PLIST)
+        wait_until_unloaded()
+    bootstrap()
     print("\nPolly is starting, and will start by itself whenever you log in. Check with: python tools/live.py status")
 
 
@@ -141,7 +166,10 @@ def update() -> None:
     run("git", "-C", LIVE, "pull", "--ff-only")
     run(PYTHON, "-m", "pip", "install", "--quiet", "-r", LIVE / "requirements.txt")
     if is_loaded():
-        start()  # rewrites the launch agent's settings too, in case they changed
+        if write_plist():
+            start()  # the launch agent's settings changed, so reload them
+        else:
+            restart()
     else:
         print("Updated. It isn't running; start it with: python tools/live.py start")
 
