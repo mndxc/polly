@@ -6,7 +6,7 @@ A Discord bot for three friends' gaming sessions. Polly sits in your voice chann
 
 **New here? Read [How Polly works](docs/how-polly-works.md)** for the plain explanation behind this picture, or [How to use Polly](docs/how-to-use-polly.md) for step-by-step instructions.
 
-**Status:** milestone 3, clipping: the soundboard works, and **🎬 Clip that** saves the last 30 seconds of the call as a new sound. Saying "clip that" in voice does the same, and Polly joins voice by itself. See [docs/roadmap.md](docs/roadmap.md).
+**Status:** milestone 3, clipping: the soundboard works, and **🎬 Clip that** saves the last 15 seconds of the call as a new sound, with a picture of who talked when and menus on its post to trim it. Saying "clip that" in voice does the same, and Polly joins voice by itself. See [docs/roadmap.md](docs/roadmap.md).
 
 ## Running Polly on your computer
 Use your own **test bot** in your own test server, never the real Polly.
@@ -38,7 +38,7 @@ It runs from a separate copy of the code, `polly-live` (next to this folder), th
 **New to Polly? Read [How to use Polly](docs/how-to-use-polly.md).** It's written for people who don't code.
 
 Make a text channel called `#soundboard`: Polly posts the soundboard there by itself when it starts (or type `/panel` in any channel). Make a `#clips` channel too: Polly posts new clips, new sounds and its "I'm listening" notice there (without one, they go to the voice channel's chat). Polly keeps `#soundboard` tidy: anything posted below the soundboard disappears after a minute, so the buttons are always right there. Give Polly the **Manage Messages** permission in that channel so it can remove other people's messages. `/panel keep_clean:False` turns tidying off for a channel people also chat in. That message has three steps and the buttons for everything else, so day-to-day use needs no typing:
-- **🎬 Clip that** saves the last 30 seconds of the voice call as a new sound (*clip 1*, *clip 2*…), with quiet bits at the start and end cut off. Polly posts it with a preview you can listen to.
+- **🎬 Clip that** saves the last 15 seconds of the voice call as a new sound (*clip 1*, *clip 2*…), with quiet bits at the start and end cut off. Polly posts it in #clips with a preview you can listen to and buttons that move its start and end.
 - **Sound buttons** play the sound in your voice channel. They're in A to Z order, 25 per message.
 - **➕ Add a sound** opens a form: pick a file, type a name, submit.
 - **⏹️ Stop** cuts off the sound that's playing.

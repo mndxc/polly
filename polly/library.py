@@ -80,6 +80,11 @@ class Library:
                 channel_id INTEGER PRIMARY KEY,
                 guild_id INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS trims (
+                sound_id INTEGER PRIMARY KEY,
+                cut_start REAL NOT NULL,
+                cut_end REAL NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS panels (
                 message_id INTEGER PRIMARY KEY,
                 guild_id INTEGER NOT NULL,
@@ -104,6 +109,10 @@ class Library:
 
     def original_path(self, guild_id: int, sound_id: int) -> Path:
         return self.data_dir / "sounds" / str(guild_id) / f"{sound_id}.original.wav"
+
+    def voices_path(self, guild_id: int, sound_id: int) -> Path:
+        """How loud each person was in a clip, for its picture (see picture.py)."""
+        return self.data_dir / "sounds" / str(guild_id) / f"{sound_id}.voices.json"
 
     def next_clip_name(self, guild_id: int) -> str:
         """"clip 1", "clip 2"…: one more than the highest number in use."""
@@ -158,9 +167,24 @@ class Library:
 
     def delete(self, guild_id: int, sound_id: int) -> None:
         self.db.execute("DELETE FROM sounds WHERE guild_id = ? AND id = ?", (guild_id, sound_id))
+        self.db.execute("DELETE FROM trims WHERE sound_id = ?", (sound_id,))
         self.db.commit()
         self.sound_path(guild_id, sound_id).unlink(missing_ok=True)
         self.original_path(guild_id, sound_id).unlink(missing_ok=True)
+        self.voices_path(guild_id, sound_id).unlink(missing_ok=True)
+
+    def cuts(self, sound_id: int) -> tuple[float, float]:
+        """Seconds cut off the (untrimmed) sound's start and end: (0, 0) if it isn't trimmed."""
+        row = self.db.execute("SELECT cut_start, cut_end FROM trims WHERE sound_id = ?", (sound_id,)).fetchone()
+        return (row["cut_start"], row["cut_end"]) if row else (0.0, 0.0)
+
+    def set_cuts(self, sound_id: int, cut_start: float, cut_end: float) -> None:
+        if cut_start == 0 and cut_end == 0:
+            self.db.execute("DELETE FROM trims WHERE sound_id = ?", (sound_id,))
+        else:
+            self.db.execute("INSERT OR REPLACE INTO trims (sound_id, cut_start, cut_end) VALUES (?, ?, ?)",
+                            (sound_id, cut_start, cut_end))
+        self.db.commit()
 
     def count_play(self, sound_id: int) -> None:
         self.db.execute("UPDATE sounds SET plays = plays + 1 WHERE id = ?", (sound_id,))

@@ -1,6 +1,6 @@
 # How to use Polly
 
-Polly is a soundboard for our Discord voice calls. You press a button and everyone in the call hears the sound. When something funny happens, say **“Polly, clip that”** (or press **🎬 Clip that**) and the last 30 seconds become a new sound.
+Polly is a soundboard for our Discord voice calls. You press a button and everyone in the call hears the sound. When something funny happens, say **“Polly, clip that”** (or press **🎬 Clip that**) and the last 15 seconds become a new sound.
 
 You don't need to install anything or type any commands. **Polly is always on** and joins your voice channel by itself when you do. Everything is a button in the **soundboard channel**, and Polly keeps that channel tidy so the buttons are always at the bottom.
 
@@ -24,13 +24,13 @@ If you press another sound while one is playing, the new one replaces the old on
 1. Polly is already in your voice channel: it joins by itself when you do.
 2. When something funny happens, just say **“Polly, clip that”**. (Plain “clip that” works too.) Or press **🎬 Clip that** on the soundboard.
 3. A moment later Polly posts the clip, for example *clip 3*, in the **#clips** channel, with a little player so you can listen to it first, and a caption of who said what. Its button is on the soundboard too.
-4. **Give it a good name:** type `/rename`, pick *clip 3*, and type the new name.
-5. **Too long?** Type `/trim`, pick the sound, and say how many seconds to cut off the start (`cut_start`) and the end (`cut_end`). Polly shows you the result. If it's wrong, just run `/trim` again with different numbers: it always starts from the whole clip. `0` and `0` puts it back.
+4. **Give it a good name:** press **✏️ Rename** under the clip's post in #clips, type the new name and press **Submit**. The soundboard button changes straight away. (For an uploaded sound, type `/rename` instead.)
+5. **Too long?** The clip's post in #clips has a picture with a row for each person who talked, showing how loud they were over time, with a seconds ruler underneath. The part that's kept is orange. Look where the funny bit is, then pick a time in **Starts at** and **Ends at**. Use the **¼ s** buttons to fine-tune. After each change the picture and the player on the post show the new version, so listen and adjust until it's right. **🔊 Play in voice** plays it to everyone; **↩️ Undo trim** brings back the whole clip. (For an uploaded sound, type `/trim` with the seconds to cut instead.)
 
 Good to know:
 - While you're in voice, Polly is listening, but it only remembers the **last 60 seconds**, in memory. Nothing is saved unless someone clips, and it forgets everything when it leaves.
-- To hear “clip that”, Polly turns what you say into text **on its own computer** (nothing is sent to an outside company) and checks it for the phrase. It keeps the text in memory for 60 seconds, like the audio, so a clip's post can show who said what. The only text ever saved is that caption under a clip.
-- **Clip as often as you like**, even right after someone else. Each clip is the last 30 seconds, without your “clip that” at the end.
+- To hear “clip that”, Polly turns what you say into text **on its own computer** (nothing is sent to an outside company) and checks it for the phrase. It keeps the text in memory for 60 seconds, like the audio, so a clip's post can show who said what. The only text ever saved is that caption under a clip. For the clip's picture Polly also saves how loud each person was in it (just loudness, not their voice).
+- **Clip as often as you like**, even right after someone else. Each clip is the last 15 seconds, without your “clip that” at the end.
 - **Don't want your voice in clips?** Type `/privacy` and choose *Leave me out of clips*.
 - Sounds Polly plays itself aren't in clips, only people's voices.
 
@@ -55,7 +55,7 @@ Buttons are in A to Z order.
 | What you see | What to do |
 |---|---|
 | "Join a voice channel first" | Click a voice channel on the left, then press the button again. |
-| "Nobody said anything in the last 30 seconds" | Polly heard only silence. Is your microphone on? Discord's push-to-talk only sends sound while you hold the key. |
+| "Nobody said anything in the last 15 seconds" | Polly heard only silence. Is your microphone on? Discord's push-to-talk only sends sound while you hold the key. |
 | "There's already a sound called…" | Press **➕ Add a sound** again and pick a different name. |
 | Nothing happens when you press a button | Wait 5 seconds and try again. If it still doesn't work, Polly may be switched off: tell whoever runs Polly. |
 | Your message in the soundboard channel disappeared | That channel is just for the buttons. Chat in another channel. |

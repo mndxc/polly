@@ -128,6 +128,12 @@ def trim_silence(samples: np.ndarray) -> np.ndarray | None:
 
     Returns None if there's no talking at all.
     """
+    bounds = silence_bounds(samples)
+    return None if bounds is None else samples[bounds[0] : bounds[1]]
+
+
+def silence_bounds(samples: np.ndarray) -> tuple[int, int] | None:
+    """Where trim_silence cuts (first and last sample kept, as a slice), or None if there's no talking."""
     frame = SAMPLE_RATE // 50
     frames = len(samples) // frame
     if frames == 0:
@@ -143,7 +149,7 @@ def trim_silence(samples: np.ndarray) -> np.ndarray | None:
     if short > 0:  # never shorter than MIN_CLIP_SECONDS: grow both ends, within the clip
         start = max(0, start - short // 2)
         end = min(len(samples), start + int(MIN_CLIP_SECONDS * SAMPLE_RATE))
-    return samples[start:end]
+    return int(start), int(end)
 
 
 PHRASE_SEARCH = (0.05, 0.35)  # look this far before and after where Whisper says "clip that" starts
@@ -192,6 +198,12 @@ def cut(samples: np.ndarray, cut_start: float, cut_end: float) -> np.ndarray:
         total = len(samples) / SAMPLE_RATE
         raise AudioError(f"That would leave almost nothing: the untrimmed sound is {total:.1f} s long.")
     return samples[start:end]
+
+
+def wav_seconds(path: Path) -> float:
+    """The length of one of Polly's saved sounds, read from its header."""
+    with wave.open(str(path), "rb") as w:
+        return w.getnframes() / w.getframerate()
 
 
 def write_mp3(path: Path, samples: np.ndarray) -> None:

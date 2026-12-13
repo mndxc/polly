@@ -3,7 +3,7 @@
 import numpy as np
 
 from polly import audio
-from polly.bot import MESSAGE_LIMIT, add_captions, clip_start, mix_without_phrase
+from polly.bot import MESSAGE_LIMIT, TRIM_NOTE_ROOM, add_captions, clip_start, mix_without_phrase, with_trim_note
 
 RATE = audio.SAMPLE_RATE
 
@@ -69,3 +69,16 @@ def test_captions_are_quoted_lines():
 def test_long_captions_are_cut_to_fit_one_message():
     text = add_captions("News", [("Jon", "word " * 50)] * 100)
     assert len(text) <= MESSAGE_LIMIT and text.endswith("\n> …")
+
+
+def test_trim_note_is_replaced_not_stacked():
+    post = "🎬 News\n> **Jon:** ha ha"
+    once = with_trim_note(post, "Trimmed to 3.0 s")
+    twice = with_trim_note(once, "Trimmed to 2.0 s")
+    assert twice == post + "\n-# ✂️ Trimmed to 2.0 s"
+    assert with_trim_note(twice, None) == post
+
+
+def test_long_captions_leave_room_for_the_trim_note():
+    text = add_captions("News", [("Jon", "word " * 50)] * 100)
+    assert len(with_trim_note(text, "x" * (TRIM_NOTE_ROOM - 10))) <= MESSAGE_LIMIT

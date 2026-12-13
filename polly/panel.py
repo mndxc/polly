@@ -16,6 +16,8 @@ from typing import TYPE_CHECKING
 
 import discord
 
+from .library import MAX_NAME_LENGTH
+
 if TYPE_CHECKING:
     from .library import Sound
 
@@ -27,6 +29,17 @@ STOP_ID = "polly:stop"
 HELP_ID = "polly:help"
 BUTTON_ID = "polly:play:{sound_id}"
 BUTTON_ID_PATTERN = r"polly:play:(?P<sound_id>[0-9]+)"
+TRIM_ID = "polly:trim:{sound_id}:{edge}:{step}"
+TRIM_ID_PATTERN = r"polly:trim:(?P<sound_id>[0-9]+):(?P<edge>start|end|undo):(?P<step>-?[0-9]+)"
+# The nudge buttons on a clip's post: (edge, hundredths of a second to move it, later is positive).
+# The "Starts at" and "Ends at" menus do the big moves.
+TRIM_STEPS = [("start", -25), ("start", 25), ("end", -25), ("end", 25)]
+TRIM_AT_ID = "polly:trimat:{sound_id}:{edge}"
+TRIM_AT_ID_PATTERN = r"polly:trimat:(?P<sound_id>[0-9]+):(?P<edge>start|end)"
+MENU_CHOICES = 25  # Discord's most per menu
+RENAME_ID = "polly:rename:{sound_id}"
+RENAME_ID_PATTERN = r"polly:rename:(?P<sound_id>[0-9]+)"
+
 
 
 def pages(sounds: list[Sound], size: int = PAGE_SIZE) -> list[list[Sound]]:
@@ -57,6 +70,140 @@ class PlayButton(discord.ui.DynamicItem[discord.ui.Button], template=BUTTON_ID_P
         await interaction.client.play_button_pressed(interaction, self.sound_id)  # type: ignore[attr-defined]
 
 
+def trim_label(edge: str, step: int) -> str:
+    amount = {25: "¼ s", 100: "1 s", 300: "3 s"}.get(abs(step), f"{abs(step) / 100:g} s")
+    return f"{edge.title()} ◀ {amount}" if step < 0 else f"{edge.title()} {amount} ▶"
+
+
+class TrimButton(discord.ui.DynamicItem[discord.ui.Button], template=TRIM_ID_PATTERN):
+    """Moves a clip's start or end a little (or undoes the trim), from the buttons on its post."""
+
+    def __init__(self, sound_id: int, edge: str, step: int = 0):
+        undo = edge == "undo"
+        super().__init__(
+            discord.ui.Button(
+                label="↩️ Undo trim" if undo else trim_label(edge, step),
+                style=discord.ButtonStyle.danger if undo else discord.ButtonStyle.primary,
+                custom_id=TRIM_ID.format(sound_id=sound_id, edge=edge, step=step),
+                row=3 if undo else 2,
+            )
+        )
+        self.sound_id, self.edge, self.step = sound_id, edge, step
+
+    @classmethod
+    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Button, match: re.Match[str], /):
+        return cls(int(match["sound_id"]), match["edge"], int(match["step"]))
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await interaction.client.trim_button_pressed(  # type: ignore[attr-defined]
+            interaction, self.sound_id, self.edge, self.step / 100)
+
+
+def menu_step(whole: float) -> float:
+    """How far apart the times in the "Starts at" and "Ends at" menus are, for a clip this long."""
+    return 0.5 if whole <= 15.5 else 1.0 if whole <= 30.5 else 2.5
+
+
+def trim_choices(whole: float, edge: str) -> list[float]:
+    """The times offered in a clip's "Starts at" or "Ends at" menu: the clip's very beginning or end,
+    then evenly spaced times inwards, at most MENU_CHOICES, in order."""
+    step = menu_step(whole)
+    inside = [round(k * step, 2) for k in range(1, int(whole / step) + 1) if 0.2 <= k * step <= whole - 0.2]
+    if edge == "start":
+        return ([0.0] + inside)[:MENU_CHOICES]
+    return (inside + [round(whole, 2)])[-MENU_CHOICES:]
+
+
+class TrimAtMenu(discord.ui.DynamicItem[discord.ui.Select], template=TRIM_AT_ID_PATTERN):
+    """The "Starts at" or "Ends at" menu on a clip's post: jump the start or end to a time."""
+
+    def __init__(self, sound_id: int, edge: str, whole: float = 0.0, now: float = 0.0):
+        options = [discord.SelectOption(label=f"{edge.title()} at {seconds_label(t)}", value=f"{t:g}")
+                   for t in trim_choices(whole, edge)] or [discord.SelectOption(label="?", value="0")]
+        super().__init__(
+            discord.ui.Select(
+                custom_id=TRIM_AT_ID.format(sound_id=sound_id, edge=edge),
+                placeholder=f"{'Starts' if edge == 'start' else 'Ends'} at {seconds_label(now)}  (pick a time)",
+                options=options,
+                row=0 if edge == "start" else 1,
+            )
+        )
+        self.sound_id, self.edge = sound_id, edge
+
+    @classmethod
+    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Select, match: re.Match[str], /):
+        return cls(int(match["sound_id"]), match["edge"])
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        values = (interaction.data or {}).get("values") or ["0"]
+        await interaction.client.trim_menu_chosen(  # type: ignore[attr-defined]
+            interaction, self.sound_id, self.edge, float(values[0]))
+
+
+class RenameButton(discord.ui.DynamicItem[discord.ui.Button], template=RENAME_ID_PATTERN):
+    """✏️ Rename on a clip's post: opens a form to give its soundboard button a better name."""
+
+    def __init__(self, sound_id: int):
+        super().__init__(
+            discord.ui.Button(label="✏️ Rename", style=discord.ButtonStyle.success,
+                              custom_id=RENAME_ID.format(sound_id=sound_id), row=3)
+        )
+        self.sound_id = sound_id
+
+    @classmethod
+    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Button, match: re.Match[str], /):
+        return cls(int(match["sound_id"]))
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await interaction.client.rename_button_pressed(interaction, self.sound_id)  # type: ignore[attr-defined]
+
+
+class RenameForm(discord.ui.Modal, title="Rename this clip"):
+    """The pop-up form behind ✏️ Rename, with the current name filled in."""
+
+    def __init__(self, sound_id: int, current: str):
+        super().__init__()
+        self.sound_id = sound_id
+        self.new_name = discord.ui.TextInput(label="Button name", default=current[:MAX_NAME_LENGTH],
+                                             max_length=MAX_NAME_LENGTH, placeholder="e.g. bruh")
+        self.add_item(self.new_name)
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        await interaction.client.rename_from_post(  # type: ignore[attr-defined]
+            interaction, self.sound_id, self.new_name.value)
+
+
+def seconds_label(x: float) -> str:
+    return f"{round(x, 2):g} s"
+
+
+def clip_buttons(sound_id: int, whole: float, cuts: tuple[float, float] = (0.0, 0.0)) -> discord.ui.View:
+    """The controls under a clip's post: "Starts at" and "Ends at" menus, ¼ s nudges, undo, play in voice, rename."""
+    view = discord.ui.View(timeout=None)
+    view.add_item(TrimAtMenu(sound_id, "start", whole, cuts[0]))
+    view.add_item(TrimAtMenu(sound_id, "end", whole, whole - cuts[1]))
+    for edge, step in TRIM_STEPS:
+        view.add_item(TrimButton(sound_id, edge, step))
+    view.add_item(TrimButton(sound_id, "undo"))
+    play = PlayButton(sound_id, "🔊 Play in voice")
+    play.item.row = 3
+    view.add_item(play)
+    view.add_item(RenameButton(sound_id))
+    return view
+
+
+def moved_cuts(cuts: tuple[float, float], edge: str, seconds: float) -> tuple[float, float]:
+    """The cuts after moving the start or the end `seconds` later (negative: earlier). Never below 0."""
+    cut_start, cut_end = cuts
+    if edge == "undo":
+        return 0.0, 0.0
+    if edge == "start":
+        cut_start = round(max(0.0, cut_start + seconds), 2)
+    else:
+        cut_end = round(max(0.0, cut_end - seconds), 2)
+    return cut_start, cut_end
+
+
 def build(page_sounds: list[Sound], page: int, page_count: int) -> tuple[str, discord.ui.View]:
     """The text and buttons of one panel message."""
     view = discord.ui.View(timeout=None)
@@ -81,7 +228,7 @@ START_TEXT = """\
 **2.** Press a sound's button below. Polly comes into your channel and plays it.
 **3.** Press **⏹️ Stop** to cut it off.
 
-Something funny just happened? Say **“Polly, clip that”** or press **🎬 Clip that**: the last 30 seconds become a new sound.
+Something funny just happened? Say **“Polly, clip that”** or press **🎬 Clip that**: the last 15 seconds become a new sound.
 To add your own sound file, press **➕ Add a sound**."""
 
 TIDY_NOTE = """
@@ -102,8 +249,8 @@ HELP_TEXT = """\
 
 **Clip that**
 1. Say **“Polly, clip that”** out loud, or press **🎬 Clip that** (or type `/clip`). Polly is already in your voice channel: it joins when you do.
-2. The last 30 seconds of the call become a new sound called *clip 1*, *clip 2*… Quiet bits at the start and end are cut off.
-3. Give it a better name with `/rename`. Too long? `/trim` cuts seconds off the start or end. Trimming always starts from the whole clip, so you can try again.
+2. The last 15 seconds of the call become a new sound called *clip 1*, *clip 2*… Quiet bits at the start and end are cut off.
+3. Too long? Its post in #clips has a picture of how loud each person is over the clip. Pick a time in **Starts at** and **Ends at**, and fine-tune with the ¼ s buttons; the picture and the sound on the post update so you can listen. **↩️ Undo trim** brings back the whole clip. **✏️ Rename** gives its button a better name.
 It only remembers the last 60 seconds, and nothing is saved unless someone clips. The “clip that” itself is left out, and the post shows who said what. `/privacy` leaves you out of clips. `/voiceclip off` stops “clip that” from working in this server.
 
 **Add a sound**

@@ -2,6 +2,27 @@
 
 Newest first. Update this at the end of each work session so the other developer (and their Claude) can pick up where things stand.
 
+## 2026-12-12: Rename button on clip posts (owner)
+**Done**
+- **✏️ Rename** on each clip's post in #clips (bottom row, next to Undo trim and Play in voice). It opens a form with the current name filled in; Submit renames the soundboard button and updates the post's text, picture title and MP3 name. Taken or empty names are refused privately. Uploads still use `/rename` (they have no post with buttons).
+- Clips posted before this have no Rename button until one of their trim controls is pressed (that redraws the controls).
+- Tested live with Polly Test (owner): renaming works.
+- Note: the soundboard "didn't work" during testing only because the real Polly was stopped: its buttons answer only to the bot that posted them.
+
+**Next**
+- The two-person "clip that" test, then milestone 3 is done.
+
+## 2026-12-12: 15-second clips and trim buttons on clip posts (owner)
+**Done**
+- **Clips are 15 s by default** (was 30): "clip that", 🎬 and `/clip`. The owner's rule: if it isn't clipped within ~10 s, it wasn't important. `/clip seconds:60` still makes longer ones.
+- **Trim buttons on each clip's post in #clips** (the roadmap's Discord stopgap): a Start row (◀ 1 s, ◀ ¼ s, ¼ s ▶, 1 s ▶, 3 s ▶), an End row (◀ 3 s … 1 s ▶), **↩️ Undo trim** and **🔊 Play in voice**. Each press re-cuts from the whole clip, saves it, and replaces the post's MP3 with a "✂️ Trimmed to…" line, so people listen on the post. No unsaved preview step: Undo always brings the whole clip back. The cuts are remembered per sound (new `trims` table), and quick presses take turns, so each builds on the last. `/trim` stays, for uploads.
+- Tested live with Polly Test (owner): a 3.9 s clip nudged down to 1.6 s in 7 presses (~0.2 s each), played in voice, then undone back to 3.9 s. A press past the clip's beginning was refused with a message.
+- Note: clips posted before this change have no buttons; use `/trim` for those.
+
+**Next**
+- Ship, then `python tools/live.py update` so the real Polly gets the buttons.
+- The two-person "clip that" test, then milestone 3 is done.
+
 ## 2026-12-12: No more false or double "clip that" clips; one bot online (owner)
 **Done**
 - **Two bots were in Polly Lab.** The real Polly was still in Polly Lab, so every "clip that" made a clip from each bot. Decision 0017: from now on only the real Polly is online, in Polly Lab, running `main`; Polly Test is started only to try unshipped code, with the real Polly stopped meanwhile.
