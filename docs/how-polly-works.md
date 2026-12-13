@@ -10,10 +10,10 @@ Red marks the clipping path. Saying "clip that" and pressing the button lead to 
 
 1. **Someone says "clip that".** No need to say "Polly" first. "Flip that" also counts, because Whisper (the speech recognition) sometimes mishears it.
 2. **Whisper hears it.** Each person's speech is checked separately, so talking over each other doesn't confuse it. A check takes 0.3–0.5 seconds.
-3. **Polly saves the last 30 seconds.** If there was a clip less than 30 seconds ago, the new one starts where that one ended, so the same moment is never in two clips. The clip is named *clip 1*, *clip 2*… and posted in the **#clips** channel with an MP3 to listen to and a caption of who said what in it.
+3. **Polly saves the last 30 seconds**, without the "clip that" itself: the voice of whoever said it goes quiet just as they start the phrase, while everyone else is kept. The clip is named *clip 1*, *clip 2*… and posted in the **#clips** channel with an MP3 to listen to and a caption of who said what in it.
 4. **Its button appears** on the soundboard. `/rename` names it, `/trim` shortens it.
 
-Measured in the test server: a clip was posted 1.2 seconds after a pause, or 2.6–3.2 seconds when said mid-sentence. Anyone can clip again straight away, as often as things stay funny: each clip simply carries on from the last. Only one person saying "clip that, clip that!" within 3 seconds makes one clip, and a clip with less than a second of anything new is skipped.
+Measured in the test server: a clip was posted 1.2 seconds after a pause, or 2.6–3.2 seconds when said mid-sentence. Anyone can clip again straight away, as often as things stay funny, even right after someone else. Each clip is always the full 30 seconds, so clips close together share some of the same moments. Only one person saying "clip that, clip that!" within 3 seconds makes one clip.
 
 ## It joins and leaves by itself
 

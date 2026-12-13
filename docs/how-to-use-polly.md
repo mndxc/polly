@@ -30,7 +30,7 @@ If you press another sound while one is playing, the new one replaces the old on
 Good to know:
 - While you're in voice, Polly is listening, but it only remembers the **last 60 seconds**, in memory. Nothing is saved unless someone clips, and it forgets everything when it leaves.
 - To hear “clip that”, Polly turns what you say into text **on its own computer** (nothing is sent to an outside company) and checks it for the phrase. It keeps the text in memory for 60 seconds, like the audio, so a clip's post can show who said what. The only text ever saved is that caption under a clip.
-- **Clip as often as you like.** If someone clipped a few seconds ago, your clip starts where theirs ended, so nothing is in two clips.
+- **Clip as often as you like**, even right after someone else. Each clip is the last 30 seconds, without your “clip that” at the end.
 - **Don't want your voice in clips?** Type `/privacy` and choose *Leave me out of clips*.
 - Sounds Polly plays itself aren't in clips, only people's voices.
 

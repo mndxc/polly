@@ -14,7 +14,8 @@ Lessons from the test clip bot (docs/status.md):
 - Whisper must never retry when it thinks it repeated itself: we really do say
   "yo yo yo yo". One attempt at temperature 0, plus a generous output cap.
 - "clip" is sometimes heard as "flip", so both count.
-- The clip ends just after the phrase finishes, so "clip that" is heard at the end.
+- The clip ends just after the phrase finishes, but the voice of whoever said it
+  is muted from the start of the phrase, so "clip that" isn't in the clip.
 - Cooldowns are per person.
 
 The words are also kept for the last minute (in memory only, like the audio),
@@ -55,6 +56,7 @@ CAPTION_GAP = 1.0  # a pause this long in someone's speech starts a new caption 
 # Words Whisper writes for "clip", then for "that". Whisper sometimes hears "clip" as "flip" (status.md).
 CLIP_WORDS = {"clip", "clips", "flip", "klip"}
 THAT_WORDS = {"that", "this", "dat"}
+POLLY_WORDS = {"polly", "poly", "pauly", "paulie", "pollie"}  # "Polly" just before is part of the phrase
 # A hint for Whisper so it expects the phrase and spells it the usual way. Tested: it doesn't make
 # Whisper imagine the phrase in noise or silence.
 PROMPT = "Polly, clip that!"
@@ -67,14 +69,23 @@ class Word:
     end: float
 
 
-def find_phrase(words: list[Word]) -> Word | None:
-    """The "that" of the first "clip that" in what someone said, or None."""
+def find_trigger(words: list[Word]) -> tuple[Word, Word] | None:
+    """The first and last word of the first "(Polly,) clip that" in what someone said, or None."""
     # "clip-that" can come as one word: split on anything that isn't a letter, keeping each part's timing
     parts = [(part, w) for w in words for part in re.split(r"[^a-z]+", w.text.lower()) if part]
-    for (first, _), (second, word) in zip(parts, parts[1:]):
+    for i in range(len(parts) - 1):
+        (first, clip), (second, that) = parts[i], parts[i + 1]
         if first in CLIP_WORDS and second in THAT_WORDS:
-            return word
+            if i > 0 and parts[i - 1][0] in POLLY_WORDS:
+                clip = parts[i - 1][1]
+            return clip, that
     return None
+
+
+def find_phrase(words: list[Word]) -> Word | None:
+    """The "that" of the first "clip that" in what someone said, or None."""
+    found = find_trigger(words)
+    return found[1] if found else None
 
 
 @dataclass(frozen=True)
@@ -155,13 +166,17 @@ class Transcript:
         for user_id, until in checked_until.items():
             self.done_until[user_id] = max(self.done_until.get(user_id, float("-inf")), until)
 
-    def lines(self, start: float, end: float, leave_out: set[int] = frozenset()) -> list[tuple[int, str]]:
-        """(person, phrase) for the speech between two moments, one line per phrase, in time order."""
+    def lines(self, start: float, end: float, leave_out: set[int] = frozenset(),
+              cut: tuple[int, float] | None = None) -> list[tuple[int, str]]:
+        """(person, phrase) for the speech between two moments, one line per phrase, in time order.
+        `cut` (person, moment) leaves out what that person said from then on: their "clip that"."""
         phrases: list[tuple[float, int, list[str]]] = []
         last_end: dict[int, float] = {}
         current: dict[int, list[str]] = {}
         for w in sorted(self.words, key=lambda w: w.start):
             if w.end <= start or w.start >= end or w.user_id in leave_out:
+                continue
+            if cut and w.user_id == cut[0] and w.start >= cut[1] - 0.01:
                 continue
             if w.user_id not in current or w.start - last_end[w.user_id] >= CAPTION_GAP:
                 current[w.user_id] = []

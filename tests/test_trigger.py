@@ -4,7 +4,7 @@ import numpy as np
 
 from polly.recorder import FRAME_SAMPLES, OPUS_SILENCE, Packet, VoiceBuffer
 from polly.trigger import (LONGEST_WINDOW, OVERLAP, PAUSE_SECONDS, SpeechTracker, Word, find_phrase,
-                           for_whisper)
+                           find_trigger, for_whisper)
 
 
 def words(text: str) -> list[Word]:
@@ -14,6 +14,13 @@ def words(text: str) -> list[Word]:
 def test_finds_the_phrase_and_its_end():
     found = find_phrase(words("Ha ha ha, Polly, clip that! That was great"))
     assert found is not None and found.text == " that!" and found.end == 5 * 0.3 + 0.25
+
+
+def test_the_whole_phrase_includes_polly_just_before():
+    first, last = find_trigger(words("that was great Polly, clip that!"))
+    assert first.text == " Polly," and last.text == " that!"
+    first, _ = find_trigger(words("that was great clip that"))
+    assert first.text == " clip"
 
 
 def test_phrase_variants_whisper_writes():
@@ -145,3 +152,10 @@ def test_words_are_forgotten_after_a_minute():
     t.add(window(1, 0.0, 1.0), words("old"))
     t.add(window(1, 70.0, 71.0), words("new"))
     assert t.lines(0, 100) == [(1, "new")]
+
+
+def test_captions_leave_out_the_speakers_clip_that_but_not_others():
+    t = Transcript()
+    t.add(window(1, 10.0, 12.0), words("so funny clip that"))  # "clip" at 10.6
+    t.add(window(2, 10.0, 12.0), words("ha ha ha ha"))  # talking over it
+    assert t.lines(0, 20, cut=(1, 10.6)) == [(1, "so funny"), (2, "ha ha ha ha")]
