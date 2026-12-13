@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="580" viewBox="0 0 1000 580" role="img" aria-label="Audio flows from the voice channel into Polly's 60-second memory. Whisper listens for 'clip that', or someone presses the clip button; either way Polly makes a 30-second clip, saves it in the sound library, and a button appears on the soundboard. Pressing a button plays the sound back into the call.">
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="580" viewBox="0 0 1000 580" role="img" aria-label="Audio flows from the voice channel into Polly's 60-second memory. Whisper listens for 'clip that', or someone presses the clip button; either way Polly makes a 15-second clip, saves it in the sound library, and a button appears on the soundboard. Pressing a button plays the sound back into the call.">
 <defs>
 <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#141210"/></marker>
 <marker id="arR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#c8371e"/></marker>
@@ -30,9 +30,9 @@
 <rect x="308" y="268" width="174" height="22" fill="url(#wave)" opacity=".75"/>
 <rect x="308" y="300" width="174" height="22" fill="url(#wave)" opacity=".75"/>
 <rect x="308" y="232" width="174" height="94" fill="url(#fade)"/>
-<line x1="408" y1="230" x2="408" y2="330" stroke="#c8371e" stroke-width="2" stroke-dasharray="4 3"/>
-<text x="445" y="345" text-anchor="middle" fill="#c8371e" font-weight="600">last 30 s</text>
-<text x="345" y="345" text-anchor="middle" fill="#5b5650" font-size="12">older is forgotten</text>
+<line x1="438" y1="230" x2="438" y2="330" stroke="#c8371e" stroke-width="2" stroke-dasharray="4 3"/>
+<text x="460" y="345" text-anchor="middle" fill="#c8371e" font-weight="600">last 15 s</text>
+<text x="360" y="345" text-anchor="middle" fill="#5b5650" font-size="12">older is forgotten</text>
 <text x="395" y="366" text-anchor="middle" fill="#5b5650" font-size="12">kept compressed, in memory only</text>
 
 <rect x="560" y="30" width="230" height="112" rx="8" fill="none" stroke="#c8371e" stroke-width="2"/>
@@ -45,7 +45,7 @@
 
 <rect x="560" y="210" width="230" height="122" rx="8" fill="#c8371e" fill-opacity=".1" stroke="#c8371e" stroke-width="2"/>
 <text x="675" y="238" text-anchor="middle" font-size="16" font-weight="700">Makes the clip</text>
-<text x="675" y="260" text-anchor="middle">last 30 s, minus the "clip that"</text>
+<text x="675" y="260" text-anchor="middle">last 15 s, minus the "clip that"</text>
 <text x="675" y="280" text-anchor="middle" fill="#5b5650">unlocks Discord's encryption,</text>
 <text x="675" y="298" text-anchor="middle" fill="#5b5650">mixes everyone, trims silence,</text>
 <text x="675" y="316" text-anchor="middle" fill="#5b5650">evens the volume, adds captions</text>

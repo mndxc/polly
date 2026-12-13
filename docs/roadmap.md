@@ -25,4 +25,4 @@
 
 **Where it fits:** Discord messages can't show a draggable waveform, so this belongs in the **web panel** (milestone 5). Previews would play in the browser for the person editing, not into the voice channel for everyone.
 
-**Possible stopgap in Discord:** nudge buttons on the clip's post (start −/+, end −/+) and a Preview button that plays the trimmed result straight away without saving a new clip. Still not visual, but much faster than retyping seconds and waiting each time.
+**Stopgap in Discord (built 2026-12-12):** nudge buttons on each clip's post in #clips move the start and end in ¼, 1 and 3 s steps. Each press re-cuts from the whole clip and replaces the post's MP3, so you listen on the post; there's no separate unsaved preview, but **Undo trim** always brings the whole clip back. Still not visual.
