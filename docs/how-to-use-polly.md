@@ -82,5 +82,6 @@ Forgot something? Press **❓ How to use** on the soundboard for a short version
 - Make a text channel called `#clips`: Polly posts new clips and sounds there. Without one, it posts them in the voice channel's chat.
 - Running `/panel` again replaces the old soundboard in that channel, so it's safe to redo.
 - `/autojoin off` stops Polly joining voice by itself; `/autojoin on` turns it back on.
+- If Polly drops out of voice while you're still there, wait a minute: it comes back by itself. If it doesn't, type `/join`.
 - `/voiceclip off` stops “clip that” from making clips (the button still works); `/voiceclip on` turns it back on.
 - Extra commands for tidying up: `/rename`, `/trim`, `/delete`, `/sounds`, `/leave`. `/clip seconds:60` saves a longer clip. Type `/help` any time for the short guide.

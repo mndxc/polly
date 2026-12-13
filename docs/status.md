@@ -2,6 +2,19 @@
 
 Newest first. Update this at the end of each work session so the other developer (and their Claude) can pick up where things stand.
 
+## 2026-12-12: Polly rejoins voice by itself after a dropped connection (owner)
+**What happened:** at 23:27 Polly's voice connection closed (code 1006, a network blip). While discord.py was reconnecting, Polly's own "I've joined" update made it start a second join; the two fought, both failed, and Polly stayed out of #General for 20 minutes with people still in it. The bot itself stayed online; only voice was lost. Nothing brought it back because Polly only rejoins when someone joins or leaves a channel.
+
+**Done**
+- Polly's own voice updates no longer start a join.
+- **Every 30 s Polly checks each server:** if it's out of voice where people are, it joins again; if a reconnect worked, it starts listening again; a reconnect still stuck after 90 s is dropped and joined afresh. After `/leave` it stays out until someone joins or leaves a channel (or it's brought back by a button or `/join`).
+- Tests for the check (`tests/test_keep_in_voice.py`). Friends' pages mention it.
+- Tried live: it started, joined #General and a friend's "clip that" made *clip 2*. A real drop wasn't reproduced, so the rejoin itself is proven only by the tests so far.
+
+**Next**
+- Ship, then `python tools/live.py update`. Look for "joining again" or "Listening again" in the log after the next drop.
+- The two-person "clip that" test, then milestone 3 is done.
+
 ## 2026-12-12: One bot: Polly Test retired, clean soundboard (owner)
 **Done**
 - **Decision 0018: only the real Polly.** No Polly Test, no `#test-` channels, no `POLLY_TEST_BOT` setting. The working copy's `.env` (Polly Test's token) is deleted.
