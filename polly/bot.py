@@ -38,6 +38,9 @@ TRIM_NOTE = "-# ✂️ "
 TIDY_AFTER_SECONDS = 60  # how long other messages stay below the soundboard before Polly removes them
 CLIPS_CHANNEL = "clips"  # Polly posts new clips and sounds in the text channel with this name
 SOUNDBOARD_CHANNEL = "soundboard"  # and puts the soundboard there by itself if a server has none yet
+# The test bot (POLLY_TEST_BOT=on) uses its own channels, #test-clips and #test-soundboard, so its buttons
+# never sit among the real Polly's: a button only works while the bot that posted it is running.
+TEST_PREFIX = "test"
 
 LISTENING_NOTICE = (
     "🎙️ Polly is listening in {channel} so you can clip funny moments. It only remembers the last "
@@ -65,6 +68,10 @@ class Polly(discord.Client):
         self._tidy_warned: set[int] = set()  # servers already told (in the log) that Polly can't delete messages
         self._trackers: dict[int, trigger.SpeechTracker] = {}  # by server: whose speech is checked for "clip that"
         self._said_clip_that: dict[tuple[int, int], float] = {}  # (server, person) -> when their last clipped "clip that" began
+        self.test_bot = os.getenv("POLLY_TEST_BOT", "off").lower() in ("on", "1", "true", "yes")
+        prefix = TEST_PREFIX if self.test_bot else ""
+        self.clips_channel = prefix + CLIPS_CHANNEL
+        self.soundboard_channel = prefix + SOUNDBOARD_CHANNEL
         self.voice_trigger = os.getenv("POLLY_VOICE_TRIGGER", "on").lower() not in ("off", "0", "false", "no")
         self.tree.on_error = self.on_command_error  # type: ignore[method-assign]
         add_commands(self)
@@ -117,6 +124,8 @@ class Polly(discord.Client):
 
     async def on_ready(self) -> None:
         log.info("Logged in as %s in %d server(s)", self.user, len(self.guilds))
+        if self.test_bot:
+            log.info("Test bot: posting in #%s and #%s only", self.clips_channel, self.soundboard_channel)
         if not self._panels_refreshed:  # on_ready also runs after reconnects; once is enough
             self._panels_refreshed = True
             for guild in self.guilds:  # so new buttons and wording show up without running /panel again
@@ -139,7 +148,7 @@ class Polly(discord.Client):
         """A server with no soundboard yet gets one in its #soundboard channel, if it has one."""
         if self.library.panels(guild.id):
             return  # it has one already (maybe somewhere else, by /panel): leave it be
-        channel = find_text_channel(guild, SOUNDBOARD_CHANNEL)
+        channel = find_text_channel(guild, self.soundboard_channel)
         if channel is None or not can_post(channel):
             return
         await self.post_panel(channel, guild, tidy=True)
@@ -202,7 +211,7 @@ class Polly(discord.Client):
     def updates_channel(self, guild: discord.Guild, voice_channel=None):
         """Where Polly posts its news (new clips, new sounds, "I'm listening"): the #clips text channel,
         or, if the server has none Polly can post in, the voice channel's own chat."""
-        channel = find_text_channel(guild, CLIPS_CHANNEL)
+        channel = find_text_channel(guild, self.clips_channel)
         return channel if channel is not None and can_post(channel) else voice_channel
 
     async def announce(self, guild: discord.Guild, voice_channel, text: str,

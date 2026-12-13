@@ -29,7 +29,7 @@ The **#soundboard** channel has a start message with **Clip that**, **Add a soun
 
 ## Polly runs on a Mac that stays on
 
-The real Polly runs all the time on the owner's Mac: it starts when the Mac does, restarts itself after a crash and keeps the Mac from sleeping. New features are tried out first on a separate test bot in a test server, so the real Polly only gets changes that already work.
+The real Polly runs all the time on the owner's Mac: it starts when the Mac does, restarts itself after a crash and keeps the Mac from sleeping. New features are tried out first on a separate test bot, so the real Polly only gets changes that already work. The test bot only posts in its own channels, #test-soundboard and #test-clips, so every button in #soundboard and #clips is the real Polly's. (Buttons only work while the bot that posted them is running, so the test bot's buttons stop working when it's switched off.)
 
 ## Every command
 

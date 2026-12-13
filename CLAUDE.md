@@ -37,6 +37,6 @@ The friends read **`docs/how-polly-works.md`** on GitHub: a plain explanation pl
 - **Owner's PRs:** when the owner says to ship or merge, do it all in one step without retrying:
   `git push -u origin HEAD && gh pr create --fill && gh pr merge --merge --admin --delete-branch && git checkout main && git pull`
   (`--admin` uses the owner's admin bypass, which the ruleset allows. Skip `gh pr create` if a PR already exists for the branch.)
-- Test unshipped code with the **Polly Test** bot in Polly Lab, and stop the real Polly while it runs (`python tools/live.py stop`, then `start` afterwards) so they don't both clip (decision 0017).
+- Test unshipped code with the **Polly Test** bot in Polly Lab (it posts only in `#test-soundboard` and `#test-clips`, because `POLLY_TEST_BOT=on` is in the working copy's `.env`), and stop the real Polly while it runs (`python tools/live.py stop`, then `start` afterwards) so they don't both clip (decision 0017).
 - Code must work on both macOS and Windows: no hard-coded `/` or `\` paths and no shell-specific scripts without a cross-platform alternative.
 - Programming language: **Python** with discord.py (decision 0009). Recording through DAVE in Python is still unproven: prove it in a test server before building on it.
