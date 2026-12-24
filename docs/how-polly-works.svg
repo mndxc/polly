@@ -55,7 +55,7 @@
 
 <rect x="560" y="412" width="230" height="78" rx="8" fill="none" stroke="#141210" stroke-width="2"/>
 <text x="675" y="442" text-anchor="middle" font-size="16" font-weight="700">Clip that button</text>
-<text x="675" y="464" text-anchor="middle" fill="#5b5650">or type /clip</text>
+<text x="675" y="464" text-anchor="middle" fill="#5b5650">/clip: last 60 s</text>
 <line x1="675" y1="412" x2="675" y2="336" stroke="#141210" stroke-width="2" marker-end="url(#ar)"/>
 <text x="684" y="380">pressed</text>
 

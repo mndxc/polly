@@ -37,7 +37,7 @@ The real Polly runs all the time on the owner's Mac: it starts when the Mac does
 
 | Command | What it does |
 |---|---|
-| `/clip [seconds]` | Save the last 5–60 seconds of the call (15 by default) |
+| `/clip [seconds]` | Save the last 60 seconds of the call, or fewer (5 to 60) if you say how many |
 | `/trim` | Cut seconds off the start or end of a sound by typing numbers, always from the full original (clips are easier to trim from their post) |
 | `/rename`, `/delete` | Name or remove a sound (or **Edit sounds** on the soundboard; clips also have **Rename** and **Delete** on their post) |
 | `/upload` | Add a sound file (the **Add a sound** button does the same) |

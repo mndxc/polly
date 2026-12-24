@@ -84,4 +84,4 @@ Forgot something? Press **❓ How to use** on the soundboard for a short version
 - `/autojoin off` stops Polly joining voice by itself; `/autojoin on` turns it back on.
 - If Polly drops out of voice while you're still there, wait a minute: it comes back by itself. If it doesn't, type `/join`.
 - `/voiceclip off` stops “clip that” from making clips (the button still works); `/voiceclip on` turns it back on.
-- Extra commands for tidying up: `/rename`, `/trim`, `/delete`, `/sounds`, `/leave`. `/clip seconds:60` saves a longer clip. Type `/help` any time for the short guide.
+- Extra commands for tidying up: `/rename`, `/trim`, `/delete`, `/sounds`, `/leave`. `/clip` saves the whole last minute, for when something good ran long (`/clip seconds:30` saves less). Type `/help` any time for the short guide.

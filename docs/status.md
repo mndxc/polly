@@ -4,6 +4,13 @@ The maintainer's working notes, newest first: what was done, what's unproven, an
 
 Add an entry at the end of each work session. When this page gets long, move the oldest entries to `archive/`: [2026-12-11 and 12](archive/status-2026-12.md).
 
+## 2026-12-24: /clip saves the whole minute (owner)
+**Done**
+- **`/clip` on its own saves the last 60 seconds**, everything Polly remembers; `/clip seconds:30` still asks for less. "Clip that", spoken or pressed, stays at 15.
+
+**Next**
+- Not yet tried in a call: check a 60-second clip's picture and trim menus.
+
 ## 2026-12-24: Fuller activity log; trim menus that follow each other (owner)
 **Done**
 - **The activity log** now ends each line with how long it took and how many people were in the call (`[0.4 s, 3 in call]`). It also notes opened rename forms, delete questions, "keep it", and sounds picked in Edit sounds.
