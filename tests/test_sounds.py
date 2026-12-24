@@ -175,7 +175,7 @@ async def test_deleting_asks_first_then_cleans_up_everywhere(polly, server, boar
     await polly.delete_button_pressed(Press(robin, question), sound.id, "yes")
     assert polly.library.get(server.id, sound.id) is None
     assert not polly.library.sound_path(server.id, sound.id).exists()
-    assert post.content == "🗑️ **clip 1** was deleted by @robin." and post.files == [] and post.labels == []
+    assert post not in post.channel.messages
     assert board.labels == []
 
 

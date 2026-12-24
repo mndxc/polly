@@ -40,6 +40,7 @@ class PollyBase(discord.Client):
         self._panel_locks: dict[int, asyncio.Lock] = {}
         self._tidy_warned: set[int] = set()  # servers already told (in the log) that Polly can't delete messages
         self._join_locks: dict[int, asyncio.Lock] = {}
+        self._notice_locks: dict[int, asyncio.Lock] = {}
         self._trim_locks: dict[int, asyncio.Lock] = {}  # per sound: quick presses take turns
         self._clip_locks: dict[int, asyncio.Lock] = {}
         self._last_clip: dict[int, tuple[float, str]] = {}  # server -> (when, clip name)

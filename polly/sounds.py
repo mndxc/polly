@@ -251,7 +251,7 @@ class Sounds(Presence, Soundboard, Trimming):
             await self.delete_sound(interaction, sound, action)
 
     async def delete_sound(self, interaction: discord.Interaction, sound: Sound, action: str) -> None:
-        """Delete a sound (the person may), then update the soundboard and its post in #clips."""
+        """Delete a sound (the person may), then update the soundboard and remove its post in #clips."""
         guild = interaction.guild
         posts = await self.clip_posts(guild, sound.id) if guild else []  # find them while the sound still exists
         self.library.delete(sound.guild_id, sound.id)
@@ -259,12 +259,11 @@ class Sounds(Presence, Soundboard, Trimming):
         if guild is None:
             return
         await self.refresh_panels(guild)
-        for post in posts:  # no buttons left that would only say "deleted"
+        for post in posts:  # the activity log still says who deleted it
             try:
-                await post.edit(content=f"🗑️ **{sound.name}** was deleted by {interaction.user.mention}.",
-                                attachments=[], view=None, allowed_mentions=discord.AllowedMentions.none())
+                await post.delete()
             except discord.HTTPException as e:
-                log.info("Couldn't update the deleted clip's post: %s", e)
+                log.info("Couldn't remove the deleted clip's post: %s", e)
 
     async def clip_posts(self, guild: discord.Guild, sound_id: int) -> list[discord.Message]:
         """Polly's posts in #clips with this sound's buttons (normally one), among the latest 500 messages."""

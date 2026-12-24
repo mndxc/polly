@@ -18,7 +18,7 @@ Polly listens to voice calls, so this page says exactly what it hears, keeps and
 
 ## What Polly posts in Discord
 
-Every sound's name is on its button in `#soundboard`. A new clip is posted in `#clips` with its name, its audio, a caption of who said what, and a picture of who talked when. Anyone who can see that channel can play and download it, and Discord stores it under Discord's own rules. Deleting the clip through Polly removes the audio and caption from the post Polly made, if it's among the channel's latest 500 messages. Copies people downloaded aren't affected.
+Every sound's name is on its button in `#soundboard`. A new clip is posted in `#clips` with its name, its audio, a caption of who said what, and a picture of who talked when. Anyone who can see that channel can play and download it, and Discord stores it under Discord's own rules. Deleting the clip through Polly deletes that post, audio and caption included, if it's among the channel's latest 500 messages. Copies people downloaded aren't affected.
 
 ## What leaves the computer running Polly
 
@@ -33,4 +33,4 @@ Every sound's name is on its button in `#soundboard`. A new clip is posted in `#
 
 ## If you run Polly
 
-Tell the people in your server before you add it. Polly posts a notice when it starts listening, but recording laws differ from place to place, and some require everyone's agreement. Following them is up to you.
+Tell the people in your server before you add it. Polly keeps a notice in `#clips` while it's listening, but recording laws differ from place to place, and some require everyone's agreement. Following them is up to you.
