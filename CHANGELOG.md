@@ -6,6 +6,8 @@ What changed for the people using Polly. The format follows [Keep a Changelog](h
 
 ### Changed
 - **New clips are named after the last thing said in them**, instead of *clip 7*. Clips with nothing usable in them still get a number.
+- **Starts at** and **Ends at** only list times that make sense: ends after where the clip starts, and starts before where it ends. Times get closer together when there's less of a long clip to choose from.
+- The activity log also notes how long each action took, how many people were in the call, and forms that were opened. `python tools/usage.py` sums it up.
 
 ## [0.1.0] - 2026-12-24
 

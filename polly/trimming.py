@@ -99,7 +99,7 @@ class Trimming(PollyBase):
         """A time picked in the "Starts at" or "Ends at" menu on a clip's post."""
         def move(cuts: tuple[float, float], whole: float) -> tuple[float, float] | str:
             new = (round(at, 2), cuts[1]) if edge == "start" else (cuts[0], round(max(0.0, whole - at), 2))
-            if whole - new[0] - new[1] < 0.2:
+            if whole - new[0] - new[1] < panel.SHORTEST_CLIP:
                 return (f"That's after where it ends ({panel.seconds_label(whole - cuts[1])}): move the end first."
                         if edge == "start" else
                         f"That's before where it starts ({panel.seconds_label(cuts[0])}): move the start first.")
@@ -111,7 +111,7 @@ class Trimming(PollyBase):
         Then put the new sound, picture and controls on the post."""
         sound = self.library.get(interaction.guild_id or 0, sound_id)
         if sound is None or interaction.guild is None:
-            await say(interaction, "That sound has been deleted.")
+            await refuse(interaction, f"trim sound #{sound_id}", "That sound has been deleted.")
             return
         action = f"trim “{sound.name}” ({what})"
         await interaction.response.defer()  # Polly will update this post
@@ -137,7 +137,6 @@ class Trimming(PollyBase):
                     activity.failed(interaction, action, "see the error above")
                     await say(interaction, f"Something went wrong trimming **{sound.name}**.")
                     return
-                activity.record(interaction, f"{action} → {duration:.1f} s (cut {new[0]:g} s / {new[1]:g} s)")
                 note = None if new == (0, 0) else (
                     f"Trimmed to {duration:.1f} s: {new[0]:g} s cut off the start and {new[1]:g} s off the end "
                     f"of the whole {whole:.1f} s. Play the sound above to hear it.")
@@ -148,3 +147,5 @@ class Trimming(PollyBase):
                     log.info("Couldn't update the clip's post: %s", e)
                     await interaction.followup.send(f"✂️ **{sound.name}** is now {duration:.1f} s.",
                                                     file=discord.File(preview), ephemeral=True)
+                finally:  # now, so the log's time includes showing it
+                    activity.record(interaction, f"{action} → {duration:.1f} s (cut {new[0]:g} s / {new[1]:g} s)")

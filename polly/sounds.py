@@ -42,6 +42,7 @@ class Sounds(Presence, Soundboard, Trimming):
         try:
             try:
                 vc = await player.play(interaction.user, path)
+                took = activity.seconds_since(interaction)
             finally:  # the messages below need to know whether it's been acknowledged
                 (problem,) = await asyncio.gather(acknowledging, return_exceptions=True)
                 if problem is not None:
@@ -56,7 +57,7 @@ class Sounds(Presence, Soundboard, Trimming):
         self.start_listening(vc)
         self.library.count_play(sound.id)
         channel = interaction.user.voice.channel if interaction.user.voice else None
-        activity.record(interaction, f"{action} in #{channel}")
+        activity.record(interaction, f"{action} in #{channel}", took)
         return True
 
     async def play_button_pressed(self, interaction: discord.Interaction, sound_id: int) -> None:
@@ -136,18 +137,20 @@ class Sounds(Presence, Soundboard, Trimming):
         """✏️ Rename on a clip's post or in the Edit sounds list: open the form with the current name filled in."""
         sound = self.library.get(interaction.guild_id or 0, sound_id)
         if sound is None:
-            await say(interaction, "That sound has been deleted.")
+            await refuse(interaction, f"rename sound #{sound_id}", "That sound has been deleted.")
             return
+        activity.record(interaction, f"opened the rename form for “{sound.name}”")
         await interaction.response.send_modal(panel.RenameForm(sound_id, sound.name, from_post))
 
     async def rename_from_list(self, interaction: discord.Interaction, sound_id: int, new_name: str) -> None:
         """The rename form from the Edit sounds list was sent: rename, show the sound again, update the soundboard."""
         sound = self.library.get(interaction.guild_id or 0, sound_id)
         if sound is None or interaction.guild is None:
-            await say(interaction, "That sound has been deleted.")
+            await refuse(interaction, f"rename sound #{sound_id}", "That sound has been deleted.")
             return
         old = sound.name
         if " ".join(new_name.split()) == old:
+            activity.record(interaction, f"kept the name “{old}”")
             await interaction.response.defer()  # nothing changed
             return
         renamed = await self.rename_sound(interaction, sound, new_name)
@@ -167,10 +170,11 @@ class Sounds(Presence, Soundboard, Trimming):
         """The rename form was sent: rename the sound, then put the new name on the post and the soundboard."""
         sound = self.library.get(interaction.guild_id or 0, sound_id)
         if sound is None or interaction.guild is None:
-            await say(interaction, "That sound has been deleted.")
+            await refuse(interaction, f"rename sound #{sound_id}", "That sound has been deleted.")
             return
         old = sound.name
         if " ".join(new_name.split()) == old:
+            activity.record(interaction, f"kept the name “{old}”")
             await interaction.response.defer()  # nothing changed
             return
         renamed = await self.rename_sound(interaction, sound, new_name)
@@ -214,6 +218,7 @@ class Sounds(Presence, Soundboard, Trimming):
             text, view = panel.pick_list(self.library.sounds(interaction.guild_id or 0))
             await interaction.response.edit_message(content="That sound was deleted.\n" + text, view=view)
             return
+        activity.record(interaction, f"picked “{sound.name}” in Edit sounds")
         text, view = panel.sound_card(sound)
         await interaction.response.edit_message(content=text, view=view)
 
@@ -232,12 +237,14 @@ class Sounds(Presence, Soundboard, Trimming):
                          "Only the person who added it, or someone who can manage the server, can delete it.")
             return
         if step == "ask":
+            activity.record(interaction, f"asked to delete “{sound.name}”")
             question = f"Delete **{sound.name}** for everyone? Its soundboard button goes too. This can't be undone."
             if is_private(interaction.message):
                 await interaction.response.edit_message(content=question, view=panel.confirm_delete(sound_id))
             else:
                 await interaction.response.send_message(question, view=panel.confirm_delete(sound_id), ephemeral=True)
         elif step == "no":
+            activity.record(interaction, f"kept “{sound.name}” after all")
             await interaction.response.edit_message(content=f"Kept **{sound.name}**.", view=None)
         else:
             await interaction.response.edit_message(content=f"🗑️ Deleted **{sound.name}**.", view=None)

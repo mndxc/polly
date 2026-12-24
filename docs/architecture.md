@@ -29,6 +29,7 @@ Polly is one Python program. It connects to Discord with [discord.py](https://gi
 | `polly/activity.py` | The log of who did what |
 | `polly/voice.py` | Loads the Opus audio library |
 | `tools/live.py` | Keeps Polly always on, on a Mac |
+| `tools/usage.py` | Sums up the activity log: how people use Polly |
 | `tools/record_test.py` | The early test that proved Python can record encrypted calls |
 | `tests/` | Automated tests, which don't need Discord |
 
