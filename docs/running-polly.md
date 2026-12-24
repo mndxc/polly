@@ -6,7 +6,7 @@ The computer has to stay on: Polly is offline when it is. macOS on Apple silicon
 
 ## 1. Make a bot
 
-1. In the [Discord Developer Portal](https://discord.com/developers/applications), press **New Application** and name it.
+1. In the [Discord Developer Portal](https://discord.com/developers/applications), press **New Application** and name it. For its profile picture, you can upload [this one](images/polly.png) on the **Bot** page.
 2. Under **Installation**, set **Install Link** to **None** and save. Under **Bot**, turn **Public Bot** off, so only you can add it to servers.
 3. Under **Bot**, press **Reset Token** and copy the token. Treat it like a password.
 

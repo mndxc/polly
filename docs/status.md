@@ -4,6 +4,10 @@ The maintainer's working notes, newest first: what was done, what's unproven, an
 
 Add an entry at the end of each work session. When this page gets long, move the oldest entries to `archive/`: [2026-12-11 and 12](archive/status-2026-12.md).
 
+## 2026-12-24: A profile picture (owner)
+**Done**
+- **Polly has a profile picture**, a teal parrot wearing headphones, picked from four drawings. It's set on the real bot. The files are `docs/images/polly.svg` (round, for the README) and `polly.png` (square, for Discord).
+
 ## 2026-12-24: /clip saves the whole minute (owner)
 **Done**
 - **`/clip` on its own saves the last 60 seconds**, everything Polly remembers; `/clip seconds:30` still asks for less. "Clip that", spoken or pressed, stays at 15.

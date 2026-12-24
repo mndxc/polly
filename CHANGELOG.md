@@ -4,6 +4,9 @@ What changed for the people using Polly. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Added
+- **A profile picture:** a parrot wearing headphones.
+
 ### Changed
 - **New clips are named after the last thing said in them**, instead of *clip 7*. Clips with nothing usable in them still get a number.
 - **Starts at** and **Ends at** only list times that make sense: ends after where the clip starts, and starts before where it ends. Times get closer together when there's less of a long clip to choose from.
