@@ -10,10 +10,10 @@ Add an entry at the end of each work session. When this page gets long, move the
 - **Fixed contradictions:** the diagram's description said 30-second clips (they're 15), and `CLAUDE.md` said Polly lives only in Polly Lab.
 - **Friends' names and the owner's Discord ID** replaced in the current files. Older versions still have them in the Git history.
 - **GitHub:** issue forms, a pull request template and monthly update checks. Tests run once per pull request instead of twice, and `tests/test_docs.py` checks that links between pages work.
+- **First release:** 0.1.0, tagged once this merged.
 - **Shipping now waits for the tests to pass** (see the routine in `CLAUDE.md`).
 
 **Next**
-- After merging: tag 0.1.0 as the first release.
 - Part 2: split `polly/bot.py` by job, and add style and type checks. Needs a live test.
 - A real screenshot of the soundboard for the README, without anyone's name in it.
 

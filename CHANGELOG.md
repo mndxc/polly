@@ -4,7 +4,9 @@ What changed for the people using Polly. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
-Everything so far. This becomes 0.1.0, the first release.
+## [0.1.0] - 2026-12-24
+
+The first release: everything built so far.
 
 ### Added
 - **Soundboard:** a button for every sound in `#soundboard`, which Polly sets up and keeps tidy by itself.
@@ -18,4 +20,5 @@ Everything so far. This becomes 0.1.0, the first release.
 ### Changed
 - Sounds start sooner after a button press: Polly no longer waits for Discord to confirm the press, and skips quiet at the start.
 
-[Unreleased]: https://github.com/mndxc/polly/commits/main
+[Unreleased]: https://github.com/mndxc/polly/compare/v0.1.0...main
+[0.1.0]: https://github.com/mndxc/polly/releases/tag/v0.1.0
