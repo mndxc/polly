@@ -98,6 +98,27 @@ def test_menu_times():
     assert len(long) <= 25 and long[-1] == 60.0 and long[-2] == 57.5
 
 
+def test_menus_only_offer_times_that_make_sense():
+    # A 15 s clip that now starts at 12.5 s: no scrolling past ends that come before it
+    assert panel.trim_choices(15.0, "end", (12.5, 0)) == [13.0, 13.5, 14.0, 14.5, 15.0]
+    assert panel.trim_choices(15.0, "start", (0, 12.0)) == [0.0, 0.5, 1.0, 1.5, 2.0, 2.5]  # it ends at 3 s
+    assert panel.trim_choices(15.0, "end", (12.75, 0))[0] == 13.0  # after a ¼ s nudge
+    # There's less of a long clip to cover once it's trimmed, so the times get closer together
+    assert panel.trim_choices(60.0, "end", (50.0, 0))[:3] == [50.5, 51.0, 51.5]
+
+
+def test_every_offered_time_leaves_a_clip():
+    for whole in (0.5, 4.3, 15.0, 60.0):
+        for start in (0.0, 0.1, whole / 3, whole - 0.25):
+            for end in (0.0, 0.05, (whole - start) / 2):
+                if whole - start - end < panel.SHORTEST_CLIP:
+                    continue
+                starts, ends = (panel.trim_choices(whole, e, (start, end)) for e in ("start", "end"))
+                assert 1 <= len(starts) <= 25 and 1 <= len(ends) <= 25
+                assert all(whole - end - t >= panel.SHORTEST_CLIP - 1e-9 for t in starts)
+                assert all(t - start >= panel.SHORTEST_CLIP - 0.006 for t in ends)
+
+
 def test_edit_sounds_list_fits_discord_limits():
     import re
     board = [Sound(i, 1, f"sound {i:03}", 2.0, 10, 0) for i in range(1, 140)]
