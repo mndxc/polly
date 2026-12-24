@@ -210,7 +210,7 @@ def write_mp3(path: Path, samples: np.ndarray) -> None:
     """Save a copy people can listen to in Discord before playing it to everyone."""
     with av.open(str(path), "w") as out:
         stream = out.add_stream("mp3", rate=SAMPLE_RATE, layout="stereo")
-        stream.bit_rate = 128_000
+        stream.codec_context.bit_rate = 128_000
         pcm = (np.clip(samples, -1.0, 1.0) * 32767).astype("<i2").reshape(1, -1)
         frame = av.AudioFrame.from_ndarray(pcm, format="s16", layout="stereo")
         frame.sample_rate = SAMPLE_RATE
