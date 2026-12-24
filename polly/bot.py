@@ -316,9 +316,16 @@ class Polly(discord.Client):
             activity.failed(interaction, action, "sound file missing")
             await say(interaction, f"The file for “{sound.name}” is missing.")
             return False
-        await acknowledge(interaction)  # joining voice can take longer than the 3 s Discord waits for an answer
+        # Acknowledge at the same time as playing, so the sound doesn't wait for a round trip to Discord. It can't
+        # be left until afterwards: joining voice can take longer than the 3 s Discord waits for an answer.
+        acknowledging = asyncio.create_task(acknowledge(interaction))
         try:
-            vc = await player.play(interaction.user, path)
+            try:
+                vc = await player.play(interaction.user, path)
+            finally:  # the messages below need to know whether it's been acknowledged
+                (problem,) = await asyncio.gather(acknowledging, return_exceptions=True)
+                if problem is not None:
+                    log.warning("Couldn't acknowledge %s: %r", action, problem)
         except player.PlayError as e:
             await refuse(interaction, action, str(e))
             return False
