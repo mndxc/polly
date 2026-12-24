@@ -55,8 +55,7 @@ DELETE_ID_PATTERN = r"polly:delete:(?P<sound_id>[0-9]+):(?P<step>ask|yes|no)"
 
 
 def pages(sounds: list[Sound], size: int = PAGE_SIZE) -> list[list[Sound]]:
-    """Sort sounds A to Z and split them into pages of at most `size`. An empty board is one empty page."""
-    sounds = sorted(sounds, key=lambda s: s.name.casefold())
+    """Split sounds into pages of at most `size`, keeping their order. An empty board is one empty page."""
     return [sounds[i : i + size] for i in range(0, len(sounds), size)] or [[]]
 
 
@@ -256,7 +255,7 @@ def pick_list(sounds: list[Sound]) -> tuple[str, discord.ui.View | None]:
     """The Edit sounds list: menus of sounds, A to Z."""
     if not sounds:
         return "No sounds yet.", None
-    menus = pages(sounds, MENU_CHOICES)
+    menus = pages(sorted(sounds, key=lambda s: s.name.casefold()), MENU_CHOICES)
     view = discord.ui.View(timeout=None)
     for page, page_sounds in enumerate(menus[:MAX_PICK_MENUS]):
         view.add_item(PickMenu(page, page_sounds, len(menus)))
@@ -329,7 +328,8 @@ def moved_cuts(cuts: tuple[float, float], edge: str, seconds: float) -> tuple[fl
 
 
 def build(page_sounds: list[Sound], page: int, page_count: int) -> tuple[str, discord.ui.View]:
-    """The text and buttons of one panel message."""
+    """The text and buttons of one panel message. Buttons stay in the order the sounds were added, so people
+    learn where they are: a new one goes at the end, and renaming doesn't move it."""
     view = discord.ui.View(timeout=None)
     for sound in page_sounds:
         view.add_item(PlayButton(sound.id, sound.name))
@@ -338,9 +338,7 @@ def build(page_sounds: list[Sound], page: int, page_count: int) -> tuple[str, di
     elif page_count == 1:
         text = "**Sounds**"
     else:
-        first, last = page_sounds[0].name[:1].upper(), page_sounds[-1].name[:1].upper()
-        letters = first if first == last else f"{first}–{last}"
-        text = f"**Sounds {letters}** (page {page + 1} of {page_count})"
+        text = f"**Sounds** (page {page + 1} of {page_count})"
     return text, view
 
 

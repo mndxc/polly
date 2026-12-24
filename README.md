@@ -1,3 +1,5 @@
+<img src="docs/images/polly.svg" alt="Polly, a teal parrot wearing headphones" width="120">
+
 # Polly
 
 [![Tests](https://github.com/mndxc/polly/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/mndxc/polly/actions/workflows/tests.yml)

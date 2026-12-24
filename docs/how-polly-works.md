@@ -25,7 +25,7 @@ Polly keeps the compressed audio in memory only and saves nothing until someone 
 
 ## The soundboard is a channel of buttons
 
-The **#soundboard** channel has a start message with **Clip that**, **Add a sound**, **Stop** and **How to use** buttons, then a button for every sound, clips and uploads alike, A to Z and 25 to a message. Polly puts it there by itself, and adds each new sound's button straight away. Anything else posted in that channel disappears after a minute, so it stays tidy. Polly's news (new clips, new sounds, "I'm listening") goes to **#clips** instead. A server without a #clips channel gets it in the voice channel's chat.
+The **#soundboard** channel has a start message with **Clip that**, **Add a sound**, **Stop** and **How to use** buttons, then a button for every sound, clips and uploads alike, oldest first and 25 to a message, so buttons stay put and new ones go at the end. Polly puts it there by itself, and adds each new sound's button straight away. Anything else posted in that channel disappears after a minute, so it stays tidy. Polly's news (new clips, new sounds, "I'm listening") goes to **#clips** instead. A server without a #clips channel gets it in the voice channel's chat.
 
 ## Polly runs on a Mac that stays on
 

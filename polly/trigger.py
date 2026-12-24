@@ -66,7 +66,10 @@ POLLY_WORDS = {"polly", "poly", "pauly", "paulie", "pollie"}  # "Polly" just bef
 # Longer speech isn't: there the hint didn't imagine the phrase, and without it Whisper sometimes misses
 # a real one ("every real clip that…" came out as "…that").
 PROMPT = "Polly, clip that!"
+# That second check is only there to catch imagined phrases, so nearly "clip that" is enough: without the hint,
+# a quick but real one often comes out as "click that", "clear that" or "glib that".
 RECHECK_SHORTER_THAN = 2.0  # seconds
+NEARLY_CLIP = ("cl", "gl", "kl")  # how a misheard "clip" starts
 
 
 @dataclass(frozen=True)
@@ -87,6 +90,13 @@ def find_trigger(words: list[Word]) -> tuple[Word, Word] | None:
                 clip = parts[i - 1][1]
             return clip, that
     return None
+
+
+def nearly_trigger(words: list[Word]) -> bool:
+    """Whether this has "clip that", or something Whisper could have misheard it as, like "click that"."""
+    parts = [part for w in words for part in re.split(r"[^a-z]+", w.text.lower()) if part]
+    return find_trigger(words) is not None or any(
+        first.startswith(NEARLY_CLIP) and second in THAT_WORDS for first, second in zip(parts, parts[1:], strict=False))
 
 
 def find_phrase(words: list[Word]) -> Word | None:
