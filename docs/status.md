@@ -7,6 +7,7 @@ Add an entry at the end of each work session. When this page gets long, move the
 ## 2026-12-24: One listening notice (owner)
 **Done**
 - **"Polly is listening" notices no longer fill #clips.** Each call, restart and reconnect left one behind, 30 so far. Now there's one while Polly listens, posted silently, and none when it doesn't. Old ones are removed too, among the latest 500 messages.
+- **Deleting a clip removes its post** instead of turning it into "was deleted by". `activity.log` still says who did it. Messages already there stay.
 - **Confirmed in a real call:** the processor fix (about 12% of one core, down from 100%), and "clip that" heard 4 times out of 4. All four ran on from other talking, so the quick-phrase check is still untried.
 
 ## 2026-12-24: Far less processor and memory use; system requirements (owner)

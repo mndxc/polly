@@ -44,7 +44,7 @@ Good to know:
 
 1. On the soundboard, press **✏️ Edit sounds**. A list of every sound appears that only you can see.
 2. Pick the sound. You get **🔊 Play in voice**, **✏️ Rename** and **🗑️ Delete**.
-3. **Rename:** type the new name and press **Submit**. **Delete:** press **Yes, delete it** to be sure. Its button leaves the soundboard, and its post in #clips says who deleted it.
+3. **Rename:** type the new name and press **Submit**. **Delete:** press **Yes, delete it** to be sure. Its button leaves the soundboard, and its post in #clips goes too.
 
 Only the person who added a sound (or whoever said “clip that”), or someone who can manage the server, can delete it. Anyone can rename.
 

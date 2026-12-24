@@ -13,6 +13,7 @@ What changed for the people using Polly. The format follows [Keep a Changelog](h
 
 ### Changed
 - **The "Polly is listening" notices no longer pile up in #clips.** There's one while Polly is in a call, posted without a notification, and none when it isn't.
+- **Deleting a clip removes its post from #clips**, instead of leaving a "was deleted by" message behind.
 - **Soundboard buttons stay where they are:** oldest first, with new ones at the end. Renaming a sound no longer moves its button. **Edit sounds** is still A to Z.
 - **New clips are named after the last thing said in them**, instead of *clip 7*. Clips with nothing usable in them still get a number.
 - **Starts at** and **Ends at** only list times that make sense: ends after where the clip starts, and starts before where it ends. Times get closer together when there's less of a long clip to choose from.
