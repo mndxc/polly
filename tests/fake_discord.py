@@ -83,7 +83,7 @@ class TextChannel(discord.TextChannel):
     def permissions_for(self, _):
         return discord.Permissions.all()
 
-    async def send(self, content="", view=None, files=()):
+    async def send(self, content="", view=None, files=(), silent=False):
         self.messages.append(Message(self, content, view, files))
         return self.messages[-1]
 

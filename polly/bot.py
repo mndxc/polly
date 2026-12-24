@@ -72,6 +72,8 @@ class Polly(Clipping, Sounds):
                 except discord.HTTPException as e:
                     log.warning("Couldn't update the soundboard in %s: %s", guild.name, e)
                 self._background(self.tidy_all(guild))
+                if guild.id not in self.buffers:
+                    self._background(self.update_notice(guild))  # one may be left from before a restart
         for guild in self.guilds:  # people may already be in voice when Polly starts
             self._background(self.follow_people(guild))
 

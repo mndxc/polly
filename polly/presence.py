@@ -15,8 +15,9 @@ log = logging.getLogger(__name__)
 
 VOICE_CHECK_SECONDS = 30  # how often Polly checks it's still in voice where people are (and still listening)
 VOICE_STUCK_CHECKS = 3  # a voice connection still reconnecting after this many checks is given up and joined afresh
+NOTICE_START = "🎙️ Polly is listening"  # how Polly recognizes its own notices
 LISTENING_NOTICE = (
-    "🎙️ Polly is listening in {channel} so you can clip funny moments. It only remembers the last "
+    NOTICE_START + " in {channel} so you can clip funny moments. It only remembers the last "
     "60 seconds, and nothing is saved unless someone says **“Polly, clip that”** or presses **🎬 Clip that**. "
     "Don't want to be in clips? Type `/privacy`."
 )
@@ -31,6 +32,7 @@ class Presence(PollyBase):
                 buffer = self.buffers.pop(member.guild.id, None)
                 if buffer is not None:
                     buffer.stop()  # Polly left: forget what it heard
+                self._background(self.update_notice(member.guild, before.channel))
             # Polly's own comings and goings (often discord.py reconnecting after a network blip) are left to
             # keep_in_voice: joining from here raced that reconnect, and both failed (2026-12-12)
             return
@@ -113,5 +115,21 @@ class Presence(PollyBase):
         buffer.leave_out(self.library.left_out(guild.id))
         recorder.listen(vc, buffer)
         activity.polly(guild, f"started listening in #{vc.channel}")
-        self._background(self.announce(guild, vc.channel, LISTENING_NOTICE.format(channel=vc.channel.mention)))
+        self._background(self.update_notice(guild, vc.channel))
         return True
+
+    async def update_notice(self, guild: discord.Guild, voice_channel=None) -> None:
+        """Have one notice up while Polly is listening, and none when it isn't, so they don't pile up in #clips."""
+        channel = self.updates_channel(guild, voice_channel)
+        if channel is None or self.user is None:
+            return
+        async with self._notice_locks.setdefault(guild.id, asyncio.Lock()):
+            try:
+                old = [m async for m in channel.history(limit=500)
+                       if m.author.id == self.user.id and m.content.startswith(NOTICE_START)]
+                if guild.id in self.buffers and voice_channel is not None:
+                    await channel.send(LISTENING_NOTICE.format(channel=voice_channel.mention), silent=True)
+                for message in old:
+                    await message.delete()
+            except (discord.HTTPException, AttributeError) as e:
+                log.info("Couldn't update the listening notice in %s: %s", channel, e)

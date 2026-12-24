@@ -33,4 +33,4 @@ Every sound's name is on its button in `#soundboard`. A new clip is posted in `#
 
 ## If you run Polly
 
-Tell the people in your server before you add it. Polly posts a notice when it starts listening, but recording laws differ from place to place, and some require everyone's agreement. Following them is up to you.
+Tell the people in your server before you add it. Polly keeps a notice in `#clips` while it's listening, but recording laws differ from place to place, and some require everyone's agreement. Following them is up to you.

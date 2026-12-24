@@ -4,6 +4,11 @@ The maintainer's working notes, newest first: what was done, what's unproven, an
 
 Add an entry at the end of each work session. When this page gets long, move the oldest entries to `archive/`: [2026-12-11 and 12](archive/status-2026-12.md).
 
+## 2026-12-24: One listening notice (owner)
+**Done**
+- **"Polly is listening" notices no longer fill #clips.** Each call, restart and reconnect left one behind, 30 so far. Now there's one while Polly listens, posted silently, and none when it doesn't. Old ones are removed too, among the latest 500 messages.
+- **Confirmed in a real call:** the processor fix (about 12% of one core, down from 100%), and "clip that" heard 4 times out of 4. All four ran on from other talking, so the quick-phrase check is still untried.
+
 ## 2026-12-24: Far less processor and memory use; system requirements (owner)
 **Done**
 - **Polly used a whole processor core during every call on the Mac**: 58 minutes of it in a 57-minute call. The voice add-on's keepalive thread failed and retried without pause. It never managed to send anything, so `recorder` now stops it.
