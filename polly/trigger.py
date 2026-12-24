@@ -70,6 +70,8 @@ PROMPT = "Polly, clip that!"
 # a quick but real one often comes out as "click that", "clear that" or "glib that".
 RECHECK_SHORTER_THAN = 2.0  # seconds
 NEARLY_CLIP = ("cl", "gl", "kl")  # how a misheard "clip" starts
+# Memory mlx-whisper keeps for reuse on the graphics chip. Without a limit it grew past 3 GB, for no extra speed.
+GRAPHICS_CACHE_BYTES = 128 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -265,6 +267,10 @@ class Transcriber:
     def load(self) -> None:
         """Load the model (downloaded the first time, ~150–500 MB), so the first "clip that" isn't slow."""
         started = time.perf_counter()
+        if self.graphics_chip:
+            import mlx.core
+
+            mlx.core.set_cache_limit(GRAPHICS_CACHE_BYTES)
         self.transcribe(np.zeros(WHISPER_RATE, dtype=np.float32))
         log.info("Listening for \"clip that\" with %s (ready in %.1f s)",
                  self.description, time.perf_counter() - started)

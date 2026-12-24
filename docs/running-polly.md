@@ -6,6 +6,35 @@ The computer has to stay on: Polly is offline when it is. macOS on Apple silicon
 
 Polly is made for a computer you already have. A rented Linux server is a possible way to adapt it, but nobody has tried it, there's no guide for it, and it isn't planned ([decision 0020](decisions/0020-no-rented-server.md)). It would need enough processor power for speech recognition, and the call's audio would pass through that server.
 
+## What it needs
+
+| | |
+|---|---|
+| **Computer** | A Mac with Apple silicon, or a Windows or Linux PC. It has to stay on |
+| **Memory** | About 1 GB free on a Mac, or 0.5 GB elsewhere |
+| **Disk** | About 2 GB, plus your clips |
+| **Software** | Python 3.12, and on macOS and Linux the Opus audio library |
+
+### Will it slow down a game on the same computer?
+
+When nobody's in the call, no: Polly does almost nothing. During a call, the work is turning speech into text to listen for "clip that". It comes in short bursts, each time someone pauses, so more people talking means more work.
+
+| During a call | Processor | Memory | Graphics chip |
+|---|---|---|---|
+| **Mac with Apple silicon** | About 15% of one core | About 1 GB | Busy about a fifth of the time |
+| **Windows or Linux PC** | About three quarters of one core, in bursts that use several cores for a third of a second | About 0.4 GB | Not used |
+| **Any, with "clip that" turned off** | About 1% of one core | About 0.1 GB | Not used |
+
+*Measured on an M1 Pro Mac with a simulated call: three people, each talking half the time. The PC row is that same Mac using only its processor, so a real PC will differ.*
+
+**Nobody has measured a game running next to Polly yet.** Our estimates:
+
+- **A PC with 8 or more cores and 16 GB of memory:** probably no difference you'd notice in most games.
+- **A PC with 4 cores, or a game that already uses the whole processor:** possible short stutters while people talk.
+- **A Mac:** the game and Polly share the graphics chip, so expect a somewhat lower frame rate in demanding games while people talk.
+
+If it does get in the way, set `POLLY_VOICE_TRIGGER=off` in `.env`. The **Clip that** button still works, but clips lose their captions and get numbers for names. Or run Polly on another computer. If you try it alongside a game, please [tell us how it went](https://github.com/mndxc/polly/issues).
+
 ## 1. Make a bot
 
 1. In the [Discord Developer Portal](https://discord.com/developers/applications), press **New Application** and name it. For its profile picture, you can upload [this one](images/polly.png) on the **Bot** page.

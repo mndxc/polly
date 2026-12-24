@@ -224,6 +224,9 @@ def listen(vc, buffer: VoiceBuffer) -> None:
 
     buffer.start()
     vc.listen(NoSink())
+    # The add-on's keepalive sends in a way macOS refuses on discord.py's connected socket, then tries again at once,
+    # forever: a whole processor core for as long as the call lasts. discord.py keeps the connection alive itself.
+    vc._reader.keepalive.stop()
     # Take each packet straight after transport decryption, before the add-on's reorder buffer and decoder.
     vc._reader.packet_router.feed_rtp = lambda packet: _receive(vc, buffer, packet)
 

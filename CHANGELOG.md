@@ -8,6 +8,7 @@ What changed for the people using Polly. The format follows [Keep a Changelog](h
 - **A profile picture:** a parrot wearing headphones.
 
 ### Fixed
+- **On a Mac, Polly no longer keeps a processor core busy for the whole call.** It also uses about 1 GB of memory instead of up to 3.6.
 - **A quick "clip that" on its own is no longer ignored.** The check that filters out coughs and laughs was too strict.
 
 ### Changed
