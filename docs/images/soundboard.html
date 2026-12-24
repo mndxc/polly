@@ -1,0 +1,75 @@
+<!doctype html>
+<!-- The source of soundboard.png: the soundboard channel, drawn with made-up sounds. The text and buttons
+     follow START_TEXT, TIDY_NOTE, StartView and build() in polly/panel.py. To take a new picture on a Mac,
+     run this from this folder:
+     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --hide-scrollbars \
+       --force-device-scale-factor=2 --window-size=960,632 --screenshot=soundboard.png soundboard.html -->
+<meta charset="utf-8">
+<style>
+* { box-sizing: border-box; margin: 0 }
+body { width: 960px; height: 632px; display: flex; background: #313338; color: #dbdee1;
+  font: 15px/1.42 "Helvetica Neue", Helvetica, Arial, sans-serif }
+nav { width: 210px; background: #2b2d31; padding: 0 8px; color: #949ba4 }
+nav h1 { font-size: 15px; color: #f2f3f5; height: 48px; line-height: 48px; padding: 0 8px; margin: 0 -8px 12px;
+  border-bottom: 1px solid #1f2023; text-indent: 8px }
+nav h2 { font-size: 12px; font-weight: 600; padding: 12px 8px 4px }
+nav p { padding: 5px 8px; border-radius: 4px; font-weight: 500 }
+nav p.on { background: #404249; color: #fff }
+nav p.who { padding: 3px 8px 3px 32px; font-size: 14px; display: flex; align-items: center; gap: 8px }
+nav i { width: 20px; height: 20px; border-radius: 50% }
+nav img { width: 20px; height: 20px; border-radius: 50% }
+main { flex: 1 }
+header { height: 48px; line-height: 48px; padding: 0 16px; border-bottom: 1px solid #26272b; font-weight: 600; color: #f2f3f5 }
+header span, nav p span { color: #80848e; font-size: 19px; margin-right: 6px; font-weight: 400 }
+article { display: flex; gap: 16px; padding: 18px 16px 0 }
+article > img { width: 40px; height: 40px; border-radius: 50% }
+article > div { flex: 1 }
+.name { font-weight: 500; color: #f2f3f5 }
+.app { background: #5865f2; color: #fff; font-size: 10px; font-weight: 600; border-radius: 3px; padding: 2px 4px; vertical-align: 1px }
+h3 { font-size: 20px; color: #f2f3f5; margin: 6px 0 4px }
+article p { margin-bottom: 14px }
+b { color: #f2f3f5 }
+u { text-decoration: none; filter: brightness(0) invert(.9) }
+.row { display: flex; gap: 8px; margin-bottom: 8px }
+.row span { background: #4e5058; color: #fff; font-size: 14px; font-weight: 500; border-radius: 4px; padding: 6px 13px; white-space: nowrap }
+.row .blue { background: #5865f2 } .row .green { background: #248046 } .row .red { background: #da373c }
+.sounds { padding: 10px 16px 0 72px }
+.sounds b { display: block; margin-bottom: 8px }
+</style>
+<nav>
+  <h1>Game Night</h1>
+  <h2>Text Channels</h2>
+  <p><span>#</span>general</p>
+  <p><span>#</span>clips</p>
+  <p class="on"><span>#</span>soundboard</p>
+  <h2>Voice Channels</h2>
+  <p>🔊 General</p>
+  <p class="who"><img src="polly.png" alt="">Polly</p>
+  <p class="who"><i style="background:#e5a13a"></i>Robin</p>
+  <p class="who"><i style="background:#c75c8f"></i>Sam</p>
+  <p class="who"><i style="background:#5b8def"></i>Alex</p>
+</nav>
+<main>
+  <header><span>#</span>soundboard</header>
+  <article>
+    <img src="polly.png" alt="">
+    <div>
+      <span class="name">Polly</span> <span class="app">APP</span>
+      <h3>🔊 Polly soundboard</h3>
+      <p>🟢 <b>Polly is always on.</b> It joins your voice channel by itself when you do, and its buttons work any time.</p>
+      <p><b>1.</b> Join a voice channel.<br>
+        <b>2.</b> Press a sound's button below. Polly comes into your channel and plays it.<br>
+        <b>3.</b> Press <b>⏹️ Stop</b> to cut it off.</p>
+      <p>Something funny just happened? Say <b>“Polly, clip that”</b> or press <b>🎬 Clip that</b>: the last 15 seconds become a new sound.<br>
+        To add your own sound file, press <b><u>➕</u> Add a sound</b>. To rename or delete one, press <b>✏️ Edit sounds</b>.</p>
+      <p>🧹 <em>This channel is just for the soundboard, so the buttons are always right here. Anything else posted below it disappears after a minute. New clips are posted in #clips.</em></p>
+      <div class="row"><span class="blue">🎬 Clip that</span><span class="green"><u>➕</u> Add a sound</span><span class="red">⏹️ Stop</span><span>✏️ Edit sounds</span><span>❓ How to use</span></div>
+    </div>
+  </article>
+  <div class="sounds">
+    <b>Sounds</b>
+    <div class="row"><span>airhorn</span><span>sad trombone</span><span>Who invited the goat?</span><span>bruh</span><span>drum roll</span></div>
+    <div class="row"><span>I had a plan</span><span>That's my sandwich</span><span>victory</span><span>Nooo</span><span>wrong door</span></div>
+    <div class="row"><span>It was like that already</span><span>crickets</span><span>Trust me, it's a shortcut</span><span>clip 7</span></div>
+  </div>
+</main>

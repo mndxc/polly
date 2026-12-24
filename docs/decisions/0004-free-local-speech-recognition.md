@@ -1,5 +1,5 @@
 # 0004: Free, local speech recognition
-**Date:** 2026-12-11 · **Status:** decided
+**Date:** 2026-12-11 · **Status:** decided (where it runs: replaced by 0020)
 
 Wake-phrase detection runs on our own server with free open-source models (e.g. faster-whisper or a keyword spotter), not a paid cloud API.
 

@@ -11,6 +11,14 @@ Someone says something great. You say **"clip that"**, and the last 15 seconds b
 
 [![Audio from the voice channel goes into Polly's 60-second memory. Saying "clip that" or pressing the Clip that button makes a 15-second clip, which is saved and gets a button in #soundboard. Pressing a button plays it into the call.](docs/how-polly-works.svg)](docs/how-polly-works.md)
 
+## The soundboard
+
+It's an ordinary Discord text channel where each sound is a button. Polly keeps it up to date: a new clip gets its button within moments, and renaming or deleting a sound changes it right away. There's nothing to install.
+
+![The soundboard channel in Discord: Polly's message explains how it works, with buttons to clip, add, stop and edit, and below it are 14 sound buttons with names like "Who invited the goat?"](docs/images/soundboard.png)
+
+*A drawing of the channel with made-up sounds.*
+
 ## What it does
 
 - **Clips by voice or button.** Whisper listens for "clip that" on the computer running Polly, so no audio goes to an outside speech service.
@@ -41,7 +49,7 @@ There's no public Polly to invite: you run your own copy, on a computer that sta
 
 ## Status
 
-Polly is in regular use by the group of friends it was built for, running on a Mac. The soundboard and clipping are built. Next is a small cloud server, then a web page with bigger buttons: see the [roadmap](docs/roadmap.md) and [changelog](CHANGELOG.md).
+Polly is in regular use by the group of friends it was built for, running on a Mac. The soundboard and clipping are built. It's meant to run on a computer you already have, and there's no plan to move it to a rented server. The [roadmap](docs/roadmap.md) has ideas for later, and the [changelog](CHANGELOG.md) has what's new.
 
 ## License
 
