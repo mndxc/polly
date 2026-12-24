@@ -6,14 +6,14 @@ davey==0.1.7
 # Receives voice (for clipping). It doesn't handle DAVE itself: see tools/record_test.py.
 discord-ext-voice-recv==0.5.2a179
 # Decodes uploaded sounds in any common format; includes its own FFmpeg, nothing else to install.
-av==19.0.2
+av==19.1.0
 # Measures perceived loudness (EBU R128) so every sound plays at the same volume.
 pyloudnorm==0.2.0
-numpy>=2.0
+numpy>=2.5.5
 # Speech recognition for "Polly, clip that", run on this computer (decision 0004). Works everywhere, on the processor.
 faster-whisper==1.2.1
 # The same on a Mac's graphics chip (Apple silicon only), about as fast with a more accurate model.
 mlx-whisper==0.4.3; sys_platform == "darwin" and platform_machine == "arm64"
-python-dotenv>=1.0
+python-dotenv>=1.2.4
 # Draws the sound-level picture on a clip's post.
 pillow==13.0.0

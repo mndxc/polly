@@ -1,7 +1,7 @@
 # For developing and testing Polly: python -m pip install -r requirements-dev.txt
 -r requirements.txt
-pytest>=8
-pytest-asyncio>=0.24
+pytest>=9.2.0
+pytest-asyncio>=1.5.0
 # Finds mistakes and untidy code (ruff check .), and values used as the wrong type (mypy)
 ruff==0.17.8
 mypy==2.5.0
