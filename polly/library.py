@@ -120,6 +120,19 @@ class Library:
         numbers = [int(m[1]) for (name,) in rows if (m := re.fullmatch(r"clip (\d+)", name, re.IGNORECASE))]
         return f"clip {max(numbers, default=0) + 1}"
 
+    def free_name(self, guild_id: int, name: str) -> str:
+        """The name, or "name 2", "name 3"… if it's taken (shortened if needed to make room for the number)."""
+        free, number = name, 1
+        while self.find(guild_id, free) is not None:
+            number += 1
+            ending = f" {number}"
+            short = name
+            if len(name) + len(ending) > MAX_NAME_LENGTH:
+                short = name[: MAX_NAME_LENGTH - len(ending) - 1]  # room for the "…"
+                short = (short[: short.rfind(" ")] if " " in short else short).rstrip(" ,;:-–—.…") + "…"
+            free = short + ending
+        return free
+
     def reserve(self, guild_id: int, name: str, added_by: int) -> Sound:
         """Add a sound entry (duration filled in later by finish). Raises InvalidName if the name is taken."""
         name = clean_name(name)

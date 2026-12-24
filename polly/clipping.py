@@ -7,6 +7,7 @@ import logging
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 
 import discord
@@ -14,8 +15,9 @@ from discord.ext import voice_recv
 
 from . import activity, audio, player, recorder, trigger
 from .captions import TRIM_TIP, add_captions
-from .clip_files import clip_start, make_clip
+from .clip_files import clip_start, make_clip, mp3_path
 from .library import Sound
+from .naming import name_from_words
 from .presence import Presence
 from .replies import refuse, say
 from .soundboard import Soundboard
@@ -101,13 +103,14 @@ class Clipping(Presence, Soundboard, Trimming):
                 activity.failed(interaction, action, "see the error above")
                 await interaction.followup.send("Something went wrong making the clip.")
                 return False
+            lines, sentences = await self.words_in_clip(guild, start, end)
+            sound, preview = self.name_clip(sound, sentences, preview)
             activity.record(interaction, f"{action} → “{sound.name}” ({duration:.1f} s) in #{vc.channel}")
             news = (f"🎬 {member.mention} clipped the last {end - start:.0f} seconds{note} → "
                     f"**{sound.name}** ({duration:.1f} s). Its button is on the soundboard. {TRIM_TIP}")
             files, view = await self.clip_post_parts(guild, sound, preview)
-            posted_in = await self.announce(guild, vc.channel, await self.with_captions(guild, news, start, end),
-                                            files, view)
-            tips = "Give it a name with **✏️ Rename** under its post. Too long? Use the trim buttons there too."
+            posted_in = await self.announce(guild, vc.channel, add_captions(news, lines), files, view)
+            tips = "Give it a better name with **✏️ Rename** under its post. Too long? Use the trim buttons there too."
             if posted_in is not None:
                 await interaction.followup.send(f"🎬 Saved **{sound.name}** ({duration:.1f} s), posted in "
                                                 f"{posted_in.mention}. {tips}", ephemeral=True)
@@ -126,7 +129,7 @@ class Clipping(Presence, Soundboard, Trimming):
         buffer = self.buffers[guild.id]
         streams = buffer.snapshot_by_user()
         sound = lib.reserve(guild.id, lib.next_clip_name(guild.id), member.id)
-        preview = folder / f"{sound.name}.mp3"
+        preview = mp3_path(folder, sound.name)
         try:
             duration = await asyncio.to_thread(make_clip, streams, start, end, lib.sound_path(guild.id, sound.id),
                                                preview, cut, lib.voices_path(guild.id, sound.id))
@@ -143,14 +146,25 @@ class Clipping(Presence, Soundboard, Trimming):
                  sound.name, duration, len(streams), c.kept, failures, c.unknown_speaker)
         return sound, duration, preview
 
-    async def with_captions(self, guild: discord.Guild, news: str, start: float, end: float,
-                            cut: tuple[int, float] | None = None) -> str:
-        """The clip's news plus who said what in it, once the speech in it has been turned into text.
-        Just the news if Polly isn't listening for "clip that" here (then nobody's speech is turned into text)."""
+    def name_clip(self, sound: Sound, sentences: list[str], preview: Path) -> tuple[Sound, Path]:
+        """Name a new clip after what was said in it. It stays "clip 7" if that gives nothing usable, or if
+        someone has renamed it already."""
+        lib = self.library
+        now = lib.get(sound.guild_id, sound.id)
+        name = name_from_words(sentences)
+        if now is None or now.name != sound.name or name is None:
+            return now or sound, preview
+        name = lib.rename(sound.guild_id, sound.id, lib.free_name(sound.guild_id, name))
+        return replace(now, name=name), preview.rename(mp3_path(preview.parent, name))
+
+    async def words_in_clip(self, guild: discord.Guild, start: float, end: float,
+                            cut: tuple[int, float] | None = None) -> tuple[list[tuple[str, str]], list[str]]:
+        """Who said what in a clip, for its captions, and the sentences in it, once its speech has been turned
+        into text. Nothing if Polly isn't listening for "clip that" here (then nobody's speech is)."""
         buffer, tracker = self.buffers.get(guild.id), self._trackers.get(guild.id)
         transcript = self._transcripts.get(guild.id)
         if buffer is None or tracker is None or transcript is None or tracker.since != buffer.listening_since:
-            return news
+            return [], []
         last_spoke: dict[int, float] = {}
         for user_id, streams in buffer.recent(start).items():
             spoke = [p.arrival for s in streams for p in s if p.arrival <= end and p.opus != recorder.OPUS_SILENCE]
@@ -161,11 +175,12 @@ class Clipping(Presence, Soundboard, Trimming):
                 transcript.done_until.get(u, float("-inf")) < t for u, t in last_spoke.items()):
             await asyncio.sleep(0.2)
         names = {}
-        for user_id, _ in (lines := transcript.lines(start, end, self.library.left_out(guild.id), cut)):
+        left_out = self.library.left_out(guild.id)
+        for user_id, _ in (lines := transcript.lines(start, end, left_out, cut)):
             if user_id not in names:
                 member = guild.get_member(user_id)
                 names[user_id] = discord.utils.escape_markdown(member.display_name) if member else "Someone"
-        return add_captions(news, [(names[u], text) for u, text in lines])
+        return [(names[u], text) for u, text in lines], transcript.sentences(start, end, left_out, cut)
 
     # --- "Polly, clip that" ---
 
@@ -249,12 +264,13 @@ class Clipping(Presence, Soundboard, Trimming):
                 log.exception("Clipping failed")
                 activity.polly(guild, f"{who} said “clip that” FAILED: see the error above")
                 return
+            lines, sentences = await self.words_in_clip(guild, start, end, cut)
+            sound, preview = self.name_clip(sound, sentences, preview)
             activity.polly(guild, f"{who} said “clip that” → “{sound.name}” ({duration:.1f} s) in #{vc.channel}")
             news = (f"🎬 {member.mention} said “clip that”: the last {end - start:.0f} seconds{note} "
                     f"→ **{sound.name}** ({duration:.1f} s). Its button is on the soundboard. {TRIM_TIP}")
             files, view = await self.clip_post_parts(guild, sound, preview)
-            await self.announce(guild, vc.channel, await self.with_captions(guild, news, start, end, cut),
-                                files, view)
+            await self.announce(guild, vc.channel, add_captions(news, lines), files, view)
         await self.refresh_panels(guild)
 
 

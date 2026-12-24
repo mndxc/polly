@@ -9,15 +9,16 @@ Polly listens to voice calls, so this page says exactly what it hears, keeps and
 | What | Where | For how long |
 |---|---|---|
 | Everyone's voice in the call | Memory only | 60 seconds, or until Polly leaves |
-| The words people said | Memory only | 60 seconds |
+| The words people said | Memory only, except what's quoted in a clip's name and caption | 60 seconds |
+| A clip's name, which is usually a short quote of the last thing said in it | The computer running Polly | Until the clip is renamed or deleted. The logs below can keep it longer |
 | Clips and uploaded sounds | The computer running Polly | Until someone deletes them. A trimmed sound keeps its full original, so the trim can be undone |
 | How loud each person was in a clip, with their Discord ID (numbers, not their voice) | The computer running Polly | Until the clip is deleted |
 | Who used `/privacy` | The computer running Polly | Until they opt back in |
-| Logs: the Discord name or ID of whoever pressed a button, used a command or said "clip that", when, and what it did | The computer running Polly | Until newer entries push them out (up to about 25 MB for each of two logs) |
+| Logs: the Discord name or ID of whoever pressed a button, used a command or said "clip that", when, and what it did, including clip names | The computer running Polly | Until newer entries push them out (up to about 25 MB for each of two logs) |
 
 ## What Polly posts in Discord
 
-A new clip is posted in `#clips` with its audio, a caption of who said what, and a picture of who talked when. Anyone who can see that channel can play and download it, and Discord stores it under Discord's own rules. Deleting the clip through Polly removes the audio and caption from the post Polly made, if it's among the channel's latest 500 messages. Copies people downloaded aren't affected.
+Every sound's name is on its button in `#soundboard`. A new clip is posted in `#clips` with its name, its audio, a caption of who said what, and a picture of who talked when. Anyone who can see that channel can play and download it, and Discord stores it under Discord's own rules. Deleting the clip through Polly removes the audio and caption from the post Polly made, if it's among the channel's latest 500 messages. Copies people downloaded aren't affected.
 
 ## What leaves the computer running Polly
 

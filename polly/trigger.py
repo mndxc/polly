@@ -177,20 +177,36 @@ class Transcript:
               cut: tuple[int, float] | None = None) -> list[tuple[int, str]]:
         """(person, phrase) for the speech between two moments, one line per phrase, in time order.
         `cut` (person, moment) leaves out what that person said from then on: their "clip that"."""
-        phrases: list[tuple[float, int, list[str]]] = []
-        last_end: dict[int, float] = {}
-        current: dict[int, list[str]] = {}
+        return [(phrase[0].user_id, " ".join(w.text for w in phrase))
+                for phrase in self._phrases(start, end, leave_out, cut)]
+
+    def sentences(self, start: float, end: float, leave_out: Set[int] = frozenset(),
+                  cut: tuple[int, float] | None = None) -> list[str]:
+        """The same speech, one sentence each, in the order they were finished."""
+        found: list[tuple[float, str]] = []
+        for phrase in self._phrases(start, end, leave_out, cut):
+            sentence: list[str] = []
+            for i, w in enumerate(phrase):
+                sentence.append(w.text)
+                if w.text.endswith((".", "!", "?", "…")) or i == len(phrase) - 1:
+                    found.append((w.end, " ".join(sentence)))
+                    sentence = []
+        return [text for _, text in sorted(found, key=lambda f: f[0])]
+
+    def _phrases(self, start: float, end: float, leave_out: Set[int],
+                 cut: tuple[int, float] | None) -> list[list[Spoken]]:
+        phrases: list[list[Spoken]] = []
+        current: dict[int, list[Spoken]] = {}  # by person: the phrase they're in the middle of
         for w in sorted(self.words, key=lambda w: w.start):
             if w.end <= start or w.start >= end or w.user_id in leave_out:
                 continue
             if cut and w.user_id == cut[0] and w.start >= cut[1] - 0.01:
                 continue
-            if w.user_id not in current or w.start - last_end[w.user_id] >= CAPTION_GAP:
+            if w.user_id not in current or w.start - current[w.user_id][-1].end >= CAPTION_GAP:
                 current[w.user_id] = []
-                phrases.append((w.start, w.user_id, current[w.user_id]))
-            current[w.user_id].append(w.text)
-            last_end[w.user_id] = w.end
-        return [(user_id, " ".join(texts)) for _, user_id, texts in phrases]
+                phrases.append(current[w.user_id])
+            current[w.user_id].append(w)
+        return phrases
 
 
 def for_whisper(samples: np.ndarray) -> np.ndarray:

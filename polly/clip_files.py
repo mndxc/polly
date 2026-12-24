@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import shutil
 from pathlib import Path
 
@@ -17,6 +18,11 @@ def clip_start(end: float, seconds: float, listening_since: float | None) -> tup
     if since > end - seconds:
         return since, f" (Polly had only been listening for {end - since:.0f} s)"
     return end - seconds, ""
+
+
+def mp3_path(folder: Path, name: str) -> Path:
+    """Where to put a sound's MP3, named after it but without the characters file names can't have ("24/7", "what?")."""
+    return folder / f"{re.sub(r'[<>:"/|?*\\\x00-\x1f]', '', name).strip(' .') or 'sound'}.mp3"
 
 
 def make_clip(streams: list[tuple[int, list[recorder.Packet]]], start: float, end: float, destination: Path,

@@ -23,13 +23,13 @@ If you press another sound while one is playing, the new one replaces the old on
 
 1. Polly is already in your voice channel: it joins by itself when you do.
 2. When something funny happens, just say **“Polly, clip that”**. (Plain “clip that” works too.) Or press **🎬 Clip that** on the soundboard.
-3. A moment later Polly posts the clip, for example *clip 3*, in the **#clips** channel, with a little player so you can listen to it first, and a caption of who said what. Its button is on the soundboard too.
-4. **Give it a good name:** press **✏️ Rename** under the clip's post in #clips, type the new name and press **Submit**. The soundboard button changes straight away. Don't want it? **🗑️ Delete** removes it (Polly asks first).
+3. A moment later Polly posts the clip, named after the last thing someone said (or *clip 3* if it can't tell), in the **#clips** channel, with a little player so you can listen to it first, and a caption of who said what. Its button is on the soundboard too.
+4. **Want a better name?** Press **✏️ Rename** under the clip's post in #clips, type the new name and press **Submit**. The soundboard button changes straight away. Don't want it? **🗑️ Delete** removes it (Polly asks first).
 5. **Too long?** The clip's post in #clips has a picture with a row for each person who talked, showing how loud they were over time, with a seconds ruler underneath. The part that's kept is orange. Look where the funny bit is, then pick a time in **Starts at** and **Ends at**. Use the **¼ s** buttons to fine-tune. After each change the picture and the player on the post show the new version, so listen and adjust until it's right. **🔊 Play in voice** plays it to everyone; **↩️ Undo trim** brings back the whole clip. (For an uploaded sound, type `/trim` with the seconds to cut instead.)
 
 Good to know:
 - While you're in voice, Polly is listening, but it only remembers the **last 60 seconds**, in memory. Nothing is saved unless someone clips, and it forgets everything when it leaves.
-- To hear “clip that”, Polly turns what you say into text **on its own computer** (nothing is sent to an outside company) and checks it for the phrase. It keeps the text in memory for 60 seconds, like the audio, so a clip's post can show who said what. The only text ever saved is that caption under a clip. For the clip's picture Polly also saves how loud each person was in it (just loudness, not their voice).
+- To hear “clip that”, Polly turns what you say into text **on its own computer** (nothing is sent to an outside company) and checks it for the phrase. It keeps the text in memory for 60 seconds, like the audio, so a clip's post can show who said what. The only text ever saved is that caption and the clip's name, which quotes the last thing said. For the clip's picture Polly also saves how loud each person was in it (just loudness, not their voice).
 - **Clip as often as you like**, even right after someone else. Each clip is the last 15 seconds, without your “clip that” at the end.
 - **Don't want your voice in clips?** Type `/privacy` and choose *Leave me out of clips*.
 - Sounds Polly plays itself aren't in clips, only people's voices.

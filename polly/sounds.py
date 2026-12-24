@@ -10,6 +10,7 @@ from pathlib import Path
 import discord
 
 from . import activity, audio, panel, player
+from .clip_files import mp3_path
 from .library import InvalidName, Sound
 from .presence import Presence
 from .replies import acknowledge, is_private, refuse, say
@@ -180,7 +181,7 @@ class Sounds(Presence, Soundboard, Trimming):
         message = interaction.message
         if message is not None:
             with tempfile.TemporaryDirectory() as tmp:
-                preview = Path(tmp) / f"{renamed}.mp3"
+                preview = mp3_path(Path(tmp), renamed)
                 try:
                     async with self.trim_lock(sound_id):
                         path = self.library.sound_path(sound.guild_id, sound_id)

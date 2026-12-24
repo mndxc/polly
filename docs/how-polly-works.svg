@@ -66,7 +66,7 @@
 
 <rect x="840" y="210" width="145" height="122" rx="8" fill="none" stroke="#141210" stroke-width="2"/>
 <text x="912" y="238" text-anchor="middle" font-size="16" font-weight="700">Sound library</text>
-<text x="912" y="260" text-anchor="middle">clip 1, clip 2…</text>
+<text x="912" y="260" text-anchor="middle">clips, by last words</text>
 <text x="912" y="280" text-anchor="middle" fill="#5b5650">plus uploads, saved</text>
 <text x="912" y="298" text-anchor="middle" fill="#5b5650">on the Mac; in #clips</text>
 <text x="912" y="316" text-anchor="middle" font-size="12" fill="#c8371e" font-weight="600">trim, rename, delete</text>
