@@ -189,7 +189,7 @@ def try_branch() -> None:
     (or until it's stopped). The shipped Polly is stopped meanwhile, so only one Polly is ever online,
     and started again afterwards if it was running."""
     if not WORK_PYTHON.exists():
-        sys.exit(f"This working copy has no Python environment yet. See the README: {HERE / 'README.md'}")
+        sys.exit(f"This working copy has no Python environment yet. See {HERE / 'CONTRIBUTING.md'}")
     if not token_is_set():
         sys.exit(f"The live copy has no bot token yet. Put the Polly bot's token in {LIVE / '.env'}")
     was_running = is_loaded()

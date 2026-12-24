@@ -10,6 +10,11 @@ Add an entry at the end of each work session. When this page gets long, move the
 - **Ruff and mypy** run on every pull request as the `checks` job. Fixing what they found was a separate commit. They found untidy code and unclear types, but no bugs.
 - In `polly.log`, lines that said `polly.bot` now name the part they come from, such as `polly.presence`.
 
+- **Tried live for 20 seconds:** it logged into both servers, refreshed both soundboards and stopped cleanly. Making, trimming, drawing and transcribing a clip worked offline on a copy of a real one.
+
+**Next**
+- **Not yet tried in a call:** joining, buttons and "clip that" with the split code. Do that right after shipping.
+
 ## 2026-12-24: Pillow 13 (owner)
 **Done**
 - **Pillow 12.3.0 → 13.0.0**, which fixes 43 of the 44 security problems GitHub reports in it. The last one has no fix yet and is in `ImageMath`, which Polly doesn't use. The risk was low: most involve opening harmful files, and Polly only draws its own pictures.
