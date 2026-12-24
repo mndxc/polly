@@ -4,6 +4,10 @@ The maintainer's working notes, newest first: what was done, what's unproven, an
 
 Add an entry at the end of each work session. When this page gets long, move the oldest entries to `archive/`: [2026-12-11 and 12](archive/status-2026-12.md).
 
+## 2026-12-24: Pillow 13 (owner)
+**Done**
+- **Pillow 12.3.0 → 13.0.0**, which fixes 43 of the 44 security problems GitHub reports in it. The last one has no fix yet and is in `ImageMath`, which Polly doesn't use. The risk was low: most involve opening harmful files, and Polly only draws its own pictures.
+
 ## 2026-12-24: The repository set up for the public (owner)
 **Done**
 - **New pages:** license (MIT), privacy, security, contributing, changelog, architecture, running Polly, and an index of the docs. The README is now for visitors; its developer and setup parts moved to those pages.
