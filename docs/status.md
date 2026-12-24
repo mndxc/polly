@@ -2,6 +2,17 @@
 
 Newest first. Update this at the end of each work session so the other developer (and their Claude) can pick up where things stand.
 
+## 2026-12-24: Sounds start sooner after a button press (owner)
+**Done**
+- **No waiting for Discord first.** Polly used to wait for Discord to confirm it had seen the button press before starting the sound. Now both happen at once, which saves one round trip per press. If acknowledging fails, the sound still plays and the log says so.
+- **Quiet at the start is skipped when playing** (all but 30 ms). Clips keep 0.25 s of padding, so they started late: on the friends' server this saves 0.14 to 0.34 s on 6 of 16 sounds. The saved files, trims and MP3s don't change.
+- Tests in `tests/test_fast_play.py`. Not tried live yet, and the delay of a real press hasn't been timed.
+- Polly is now also in the friends' server, with *upload clip 1* copied there from Polly Lab (2026-12-23).
+
+**Next**
+- Ship, then `python tools/live.py update`, and listen for the start of words being cut off.
+- The two-person "clip that" test, then milestone 3 is done.
+
 ## 2026-12-12: Polly rejoins voice by itself after a dropped connection (owner)
 **What happened:** at 23:27 Polly's voice connection closed (code 1006, a network blip). While discord.py was reconnecting, Polly's own "I've joined" update made it start a second join; the two fought, both failed, and Polly stayed out of #General for 20 minutes with people still in it. The bot itself stayed online; only voice was lost. Nothing brought it back because Polly only rejoins when someone joins or leaves a channel.
 

@@ -8,9 +8,23 @@ import wave
 from pathlib import Path
 
 import discord
+import numpy as np
 from discord.ext import voice_recv
 
 log = logging.getLogger(__name__)
+
+
+QUIET = 300  # out of 32768 (about -41 dB): anything softer at the start of a sound is skipped
+KEEP_BEFORE = 0.03  # seconds kept before the first audible moment, so the start of a word isn't clipped
+
+
+def audible_from(data: bytes) -> int:
+    """Where to start playing 48 kHz stereo 16-bit audio so it's heard at once: a position in bytes.
+    0 if there's nothing to skip, or if the whole sound is that quiet."""
+    samples = np.frombuffer(data, np.int16).reshape(-1, 2)
+    loud = ((samples > QUIET) | (samples < -QUIET)).any(axis=1)
+    first = int(loud.argmax()) if loud.any() else 0
+    return max(0, first - int(KEEP_BEFORE * 48000)) * 4  # 4 bytes: two channels of 16 bits
 
 
 class WavSource(discord.AudioSource):
@@ -18,6 +32,7 @@ class WavSource(discord.AudioSource):
 
     The whole file is read up front (60 s is about 11 MB), so it isn't held open while playing:
     on Windows an open file couldn't be trimmed or deleted.
+    Quiet at the start is skipped, so a button press is heard sooner. The file isn't changed.
     """
 
     FRAME_SAMPLES = 960  # 20 ms, what Discord sends per packet
@@ -25,7 +40,7 @@ class WavSource(discord.AudioSource):
     def __init__(self, path: Path):
         with wave.open(str(path), "rb") as w:
             self._data = w.readframes(w.getnframes())
-        self._pos = 0
+        self._pos = audible_from(self._data)
 
     def read(self) -> bytes:
         size = discord.opus.Encoder.FRAME_SIZE
