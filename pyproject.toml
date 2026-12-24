@@ -29,5 +29,5 @@ warn_redundant_casts = true
 
 # Libraries that don't come with type information
 [[tool.mypy.overrides]]
-module = ["pyloudnorm.*", "mlx_whisper.*", "faster_whisper.*", "discord.ext.voice_recv.*", "davey.*"]
+module = ["pyloudnorm.*", "mlx.*", "mlx_whisper.*", "faster_whisper.*", "discord.ext.voice_recv.*", "davey.*"]
 ignore_missing_imports = true

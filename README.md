@@ -57,7 +57,7 @@ Polly listens to everyone in the call, so tell people before you add it. Anyone 
 | Report a problem or suggest something | [Issues](https://github.com/mndxc/polly/issues), or [Security](SECURITY.md) for anything sensitive |
 | Work on the code | [Contributing](CONTRIBUTING.md) and [Architecture](docs/architecture.md) |
 
-There's no public Polly to invite: you run your own copy, on a computer that stays on. [All the documentation](docs/README.md) is in `docs/`.
+There's no public Polly to invite: you run your own copy, on a computer that stays on. Here's [what it needs, and what to expect if you play games on that computer](docs/running-polly.md#what-it-needs). [All the documentation](docs/README.md) is in `docs/`.
 
 ## Status
 

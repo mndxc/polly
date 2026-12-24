@@ -4,6 +4,16 @@ The maintainer's working notes, newest first: what was done, what's unproven, an
 
 Add an entry at the end of each work session. When this page gets long, move the oldest entries to `archive/`: [2026-12-11 and 12](archive/status-2026-12.md).
 
+## 2026-12-24: Far less processor and memory use; system requirements (owner)
+**Done**
+- **Polly used a whole processor core during every call on the Mac**: 58 minutes of it in a 57-minute call. The voice add-on's keepalive thread failed and retried without pause. It never managed to send anything, so `recorder` now stops it.
+- **Memory:** speech recognition on the graphics chip kept up to 3 GB for reuse. It's now limited to 128 MB, at the same speed (150 checks: 0.36 s each, the same amount of text).
+- **`running-polly.md` lists what Polly needs** and what to expect next to a game. In a simulated three-person call: 15% of one core on the Mac, 76% with the processor alone.
+
+**Next**
+- Confirm it in a real call, and say a lone "clip that" a few times: the quick-phrase fix hasn't been tried by voice yet.
+- The effect on games is an estimate. Get numbers from a Windows PC.
+
 ## 2026-12-24: No rented server; a picture of the soundboard (owner)
 **Decided**
 - **Polly stays on the owner's Mac.** The cloud server (milestone 4) is dropped, because the owner won't pay for one (decision 0020). The docs now only mention a server as something others could adapt.
