@@ -25,7 +25,8 @@ from .trimming import Trimming
 
 log = logging.getLogger(__name__)
 
-CLIP_SECONDS = 15  # what 🎬 Clip that saves; /clip can ask for 5 to 60
+CLIP_SECONDS = 15  # what 🎬 Clip that and saying it save
+COMMAND_CLIP_SECONDS = recorder.KEEP_SECONDS  # what /clip saves unless asked for less: everything Polly remembers
 # Anyone can clip straight after someone else (clips may overlap); clips are saved one at a time, in order
 VOICE_COOLDOWN_SECONDS = 3  # one person saying "clip that, clip that!" (or one phrase heard twice) makes one clip
 CAPTION_WAIT_SECONDS = 6  # how long a clip's post waits for speech still being turned into text

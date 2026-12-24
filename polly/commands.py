@@ -8,7 +8,7 @@ import discord
 from discord import app_commands
 
 from . import activity, player
-from .clipping import CLIP_SECONDS
+from .clipping import COMMAND_CLIP_SECONDS
 from .library import Sound
 from .replies import refuse
 from .sounds import may_delete
@@ -109,10 +109,10 @@ def add_commands(bot: Polly) -> None:
         await interaction.response.send_message(f"🗑️ Deleted **{sound.name}**.", ephemeral=True)
         await bot.delete_sound(interaction, sound, action)
 
-    @tree.command(description="Save the last few seconds of the voice call as a new sound")
+    @tree.command(description=f"Save the last {COMMAND_CLIP_SECONDS} seconds of the call as a new sound, or fewer")
     @app_commands.guild_only()
-    @app_commands.describe(seconds=f"How many seconds to save (default {CLIP_SECONDS})")
-    async def clip(interaction: discord.Interaction, seconds: app_commands.Range[int, 5, 60] = CLIP_SECONDS):
+    @app_commands.describe(seconds=f"How many seconds to save, 5 to 60 (all {COMMAND_CLIP_SECONDS} if left out)")
+    async def clip(interaction: discord.Interaction, seconds: app_commands.Range[int, 5, 60] = COMMAND_CLIP_SECONDS):
         await bot.clip(interaction, seconds, via="/clip")
 
     @tree.command(description="Bring Polly into your voice channel, so you can clip funny moments")
