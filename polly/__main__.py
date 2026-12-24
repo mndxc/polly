@@ -1,10 +1,10 @@
 """Start Polly: python -m polly"""
 
 import logging
-from logging.handlers import RotatingFileHandler
 import os
 import subprocess
 import sys
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from dotenv import load_dotenv

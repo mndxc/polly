@@ -24,6 +24,11 @@ py -3.12 -m venv .venv
 .venv\Scripts\python -m pytest
 ```
 
+Two more checks run on every pull request. Run them the same way as the tests:
+
+- `python -m ruff check .` finds mistakes and untidy code. Adding `--fix` repairs the simple ones.
+- `python -m mypy` finds values used as the wrong type.
+
 The tests don't need Discord or a bot token. To try a change in a real call, use your own bot: see [Running Polly](docs/running-polly.md). [Architecture](docs/architecture.md) shows which file does what.
 
 ## Make a change
@@ -33,7 +38,7 @@ The tests don't need Discord or a bot token. To try a change in a real call, use
 3. If people will notice the change, update [How Polly works](docs/how-polly-works.md) and its diagram, [How to use Polly](docs/how-to-use-polly.md) and the [changelog](CHANGELOG.md).
 4. If it affects what Polly hears, keeps or shares, update [Privacy](PRIVACY.md).
 5. If it changes direction, add a numbered [decision record](docs/decisions/).
-6. Open a pull request. The tests must pass on macOS, Windows and Linux.
+6. Open a pull request. The tests must pass on macOS, Windows and Linux, and so must both checks.
 
 ## Keep in mind
 

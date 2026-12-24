@@ -214,7 +214,9 @@ def write_mp3(path: Path, samples: np.ndarray) -> None:
         pcm = (np.clip(samples, -1.0, 1.0) * 32767).astype("<i2").reshape(1, -1)
         frame = av.AudioFrame.from_ndarray(pcm, format="s16", layout="stereo")
         frame.sample_rate = SAMPLE_RATE
-        resampler = av.AudioResampler(format=stream.codec_context.codec.audio_formats[0].name, layout="stereo",
+        formats = stream.codec_context.codec.audio_formats
+        assert formats  # every MP3 encoder lists the formats it takes
+        resampler = av.AudioResampler(format=formats[0].name, layout="stereo",
                                       rate=SAMPLE_RATE, frame_size=stream.codec_context.frame_size or None)
         for f in [*resampler.resample(frame), *resampler.resample(None)]:
             for packet in stream.encode(f):

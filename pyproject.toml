@@ -8,3 +8,26 @@ requires-python = ">=3.12"
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+# Mistakes (E, F, B), sorted imports (I), outdated Python (UP), things done the long way (C4, SIM), asyncio slips (ASYNC, RUF006)
+select = ["E", "W", "F", "B", "I", "UP", "C4", "SIM", "ASYNC", "RUF006"]
+
+[tool.ruff.lint.per-file-ignores]
+"polly/panel.py" = ["E501"]  # long lines of wording that people read in Discord
+
+[tool.mypy]
+python_version = "3.12"
+files = ["polly", "tools"]
+check_untyped_defs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+
+# Libraries that don't come with type information
+[[tool.mypy.overrides]]
+module = ["pyloudnorm.*", "mlx_whisper.*", "faster_whisper.*", "discord.ext.voice_recv.*", "davey.*"]
+ignore_missing_imports = true

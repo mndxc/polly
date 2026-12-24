@@ -3,7 +3,8 @@
 import numpy as np
 
 from polly import audio
-from polly.bot import MESSAGE_LIMIT, TRIM_NOTE_ROOM, add_captions, clip_start, mix_without_phrase, with_trim_note
+from polly.captions import MESSAGE_LIMIT, TRIM_NOTE_ROOM, add_captions, with_trim_note
+from polly.clip_files import clip_start, mix_without_phrase
 
 RATE = audio.SAMPLE_RATE
 

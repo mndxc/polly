@@ -2,7 +2,7 @@ import numpy as np
 from PIL import Image
 
 from polly import audio, picture
-from polly.bot import draw_clip_picture, render_voices
+from polly.clip_files import draw_clip_picture, render_voices
 
 RATE = audio.SAMPLE_RATE
 

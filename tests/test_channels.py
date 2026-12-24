@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 
-from polly.bot import channel_key, find_text_channel
+from polly.channels import channel_key, find_text_channel
 
 
 def test_channel_names_match_whatever_the_decoration():

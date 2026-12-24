@@ -4,6 +4,17 @@ The maintainer's working notes, newest first: what was done, what's unproven, an
 
 Add an entry at the end of each work session. When this page gets long, move the oldest entries to `archive/`: [2026-12-11 and 12](archive/status-2026-12.md).
 
+## 2026-12-24: bot.py split by job; style and type checks (owner)
+**Done**
+- **`polly/bot.py` went from 1,351 lines to about 110.** Its parts are now `presence`, `soundboard`, `trimming`, `clipping`, `sounds` and `commands`, on a shared `base` (see `architecture.md`). All 86 functions and settings were moved word for word and compared with the original by a script; the slash commands are identical.
+- **Ruff and mypy** run on every pull request as the `checks` job. Fixing what they found was a separate commit. They found untidy code and unclear types, but no bugs.
+- In `polly.log`, lines that said `polly.bot` now name the part they come from, such as `polly.presence`.
+
+- **Tried live for 20 seconds:** it logged into both servers, refreshed both soundboards and stopped cleanly. Making, trimming, drawing and transcribing a clip worked offline on a copy of a real one.
+
+**Next**
+- **Not yet tried in a call:** joining, buttons and "clip that" with the split code. Do that right after shipping.
+
 ## 2026-12-24: Pillow 13 (owner)
 **Done**
 - **Pillow 12.3.0 → 13.0.0**, which fixes 43 of the 44 security problems GitHub reports in it. The last one has no fix yet and is in `ImageMath`, which Polly doesn't use. The risk was low: most involve opening harmful files, and Polly only draws its own pictures.
@@ -18,7 +29,6 @@ Add an entry at the end of each work session. When this page gets long, move the
 - **Shipping now waits for the tests to pass** (see the routine in `CLAUDE.md`).
 
 **Next**
-- Part 2: split `polly/bot.py` by job, and add style and type checks. Needs a live test.
 - A real screenshot of the soundboard for the README, without anyone's name in it.
 
 ## 2026-12-24: Sounds start sooner after a button press (owner)

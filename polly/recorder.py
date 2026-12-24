@@ -18,8 +18,9 @@ import logging
 import threading
 import time
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Callable, Protocol
+from typing import Any
 
 import numpy as np
 
@@ -116,7 +117,7 @@ class VoiceBuffer:
             return [(stream.user_id, list(stream.packets)) for stream in self._streams.values()]
 
     def recent(self, since: float) -> dict[int, list[list[Packet]]]:
-        """Packets that arrived after `since`, by person (a list of audio streams each), for listening for "clip that"."""
+        """Packets that arrived after `since`, by person (a list of audio streams each), to listen for "clip that"."""
         with self._lock:
             by_user: dict[int, list[list[Packet]]] = {}
             for stream in self._streams.values():
@@ -131,12 +132,8 @@ class VoiceBuffer:
             return by_user
 
 
-class Decoder(Protocol):
-    def decode(self, data: bytes | None, *, fec: bool = False) -> bytes: ...
-
-
 def render(streams: list[list[Packet]], start: float, end: float,
-           make_decoder: Callable[[], Decoder]) -> np.ndarray:
+           make_decoder: Callable[[], Any]) -> np.ndarray:
     """Mix the audio between two moments (time.monotonic() values) into float samples, shape (n, 2)."""
     length = max(0, int(round((end - start) * RATE)))
     mix = np.zeros((length, 2), dtype=np.float32)
@@ -176,10 +173,10 @@ def _bursts(packets: list[Packet]) -> list[list[_Item]]:
         last = seq if last is None else max(last, seq)
     ordered = sorted(unwrapped.items())
     bursts: list[list[_Item]] = []
-    prev_seq = prev_ts = None
+    prev_seq = prev_ts = 0
     burst_ts = 0
     for seq, p in ordered:
-        expected = None if prev_seq is None else (prev_ts + (seq - prev_seq) * FRAME_SAMPLES) % 2**32
+        expected = None if not bursts else (prev_ts + (seq - prev_seq) * FRAME_SAMPLES) % 2**32
         if expected is None or p.timestamp != expected or seq - prev_seq > 50:
             bursts.append([])
             burst_ts = p.timestamp
@@ -192,7 +189,7 @@ def _burst_start(burst: list[_Item]) -> float:
     return min(p.arrival - (samples + FRAME_SAMPLES) / RATE for _, samples, p in burst)
 
 
-def _decode_burst(burst: list[_Item], decoder: Decoder):
+def _decode_burst(burst: list[_Item], decoder: Any):
     """Yield (sample offset in the burst, pcm) in order, guessing short runs of missing packets."""
     prev_seq = None
     for seq, samples, p in burst:

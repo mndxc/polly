@@ -6,6 +6,7 @@ import asyncio
 import logging
 import wave
 from pathlib import Path
+from typing import cast
 
 import discord
 import numpy as np
@@ -64,6 +65,12 @@ class JoinError(Exception):
     """Polly couldn't get into the voice channel. Shown to the person who asked."""
 
 
+def voice_client(guild: discord.Guild) -> discord.VoiceClient | None:
+    """Polly's voice connection in this server, if it has one. (discord.py's own type for it is vaguer,
+    because other programs can plug in their own kind; Polly's is always a VoiceClient.)"""
+    return cast("discord.VoiceClient | None", guild.voice_client)
+
+
 async def connect(member: discord.Member) -> discord.VoiceClient:
     """Be in the voice channel the member is in, joining or moving there if needed.
 
@@ -74,7 +81,7 @@ async def connect(member: discord.Member) -> discord.VoiceClient:
     if voice is None or voice.channel is None:
         raise PlayError("Join a voice channel first, then press the button.")
     channel = voice.channel
-    vc = member.guild.voice_client
+    vc = voice_client(member.guild)
     if vc is None or not vc.is_connected():
         vc = await join_channel(channel)
     elif vc.channel != channel:
@@ -108,7 +115,7 @@ async def join_channel(channel) -> discord.VoiceClient:
             )
             assert isinstance(vc, discord.VoiceClient)
             return vc
-        except (asyncio.TimeoutError, discord.ClientException) as e:
+        except (TimeoutError, discord.ClientException) as e:
             log.warning("Couldn't join %s (attempt %d): %r", channel, attempt, e)
     if guild.voice_client is not None:
         await guild.voice_client.disconnect(force=True)
@@ -116,12 +123,17 @@ async def join_channel(channel) -> discord.VoiceClient:
                     "If Polly shows in the channel, right-click it → Disconnect first.")
 
 
+def _played(error: Exception | None) -> None:
+    if error:
+        log.error("Playback failed: %s", error)
+
+
 async def play(member: discord.Member, path: Path) -> discord.VoiceClient:
     """Play a sound in the member's voice channel. A new sound cuts off the one that's playing, like a soundboard."""
     vc = await connect(member)
     if vc.is_playing():
         stop_playing(vc)
-    vc.play(WavSource(path), after=lambda e: e and log.error("Playback failed: %s", e))
+    vc.play(WavSource(path), after=_played)
     return vc
 
 

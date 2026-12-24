@@ -40,5 +40,6 @@ The friends read **`docs/how-polly-works.md`** on GitHub: a plain explanation pl
 - Test unshipped code on the **real Polly**: `python tools/live.py try` (run in the background) stops the shipped Polly, runs the working copy with the live copy's token and data, and starts the shipped Polly again when stopped (decision 0018). Keep tries short: the friends are using it.
 - **Public repo:** no real names or Discord IDs of the friends in docs, code or tests; say "a friend", and use made-up names in examples.
 - Keep the standard pages true when something they describe changes: `README.md` (for visitors), `PRIVACY.md`, `docs/running-polly.md`, `docs/architecture.md`, and `CHANGELOG.md` for anything users notice.
+- Before committing code, run the tests, `ruff check .` and `mypy` (all from `.venv/bin`). `docs/architecture.md` says which file does what; the parts of the bot build on each other in one direction only.
 - Code must work on both macOS and Windows: no hard-coded `/` or `\` paths and no shell-specific scripts without a cross-platform alternative.
 - Programming language: **Python** with discord.py (decision 0009). Recording through DAVE works in Python, but only with the exact versions in `requirements.txt`.

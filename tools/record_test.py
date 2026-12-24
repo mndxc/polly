@@ -64,7 +64,7 @@ def add_dave_decryption(vc: voice_recv.VoiceRecvClient, counts: Counts) -> None:
     """
     import davey
 
-    decryptor = vc._reader.decryptor  # type: ignore[union-attr]
+    decryptor = vc._reader.decryptor
     transport_decrypt = decryptor.decrypt_rtp
     start = time.monotonic()
 
@@ -187,7 +187,7 @@ class AddOnProblemCounter(logging.Handler):
             if record.name.endswith(".opus"):  # the others already print through the normal log
                 print(f"ERROR: {record.getMessage()}")
         elif "lost being flushed" in record.msg:
-            self.counts.reorder_lost += int(record.args[0])  # type: ignore[index]
+            self.counts.reorder_lost += int(record.args[0])  # type: ignore[index, arg-type]
 
 
 async def run(client: discord.Client, seconds: int, counts: Counts) -> None:
@@ -211,10 +211,11 @@ async def run(client: discord.Client, seconds: int, counts: Counts) -> None:
         try:
             vc = await channel.connect(cls=voice_recv.VoiceRecvClient, timeout=20, reconnect=False)
             break
-        except (asyncio.TimeoutError, discord.ClientException) as e:
+        except (TimeoutError, discord.ClientException) as e:
             if channel.guild.voice_client is not None:
                 await channel.guild.voice_client.disconnect(force=True)
-            print(f"   Discord didn't let it join ({type(e).__name__})." + (" Trying once more…" if attempt == 1 else ""))
+            print(f"   Discord didn't let it join ({type(e).__name__})."
+                  + (" Trying once more…" if attempt == 1 else ""))
     if vc is None:
         print("\n❌ Couldn't join voice. In Discord, if “Polly Test” still shows in the voice channel, "
               "right-click it → Disconnect. Then wait a minute and run this again.")
@@ -224,7 +225,7 @@ async def run(client: discord.Client, seconds: int, counts: Counts) -> None:
             break
         await asyncio.sleep(0.1)
     dave = vc._connection.dave_protocol_version
-    print(f"Connected. DAVE encryption: {'ON (version %d)' % dave if dave else 'off'}")
+    print(f"Connected. DAVE encryption: {f'ON (version {dave})' if dave else 'off'}")
     recorder = Recorder(counts)
     vc.listen(recorder)
     add_dave_decryption(vc, counts)
@@ -254,7 +255,7 @@ def report(recorder: Recorder, counts: Counts, files: list[Path], folder: Path) 
         print(f"    e.g. {example}")
     if counts.unencrypted:
         times = counts.unencrypted_times
-        buckets = defaultdict(int)
+        buckets: dict[int, int] = defaultdict(int)
         for t in times:
             buckets[int(t // 10) * 10] += 1
         when = ", ".join(f"{b}–{b + 10} s: {n}" for b, n in sorted(buckets.items()))
@@ -310,7 +311,7 @@ def main() -> None:
     async def on_voice_state_update(member, before, after):
         # Discord's answer part 1: where it thinks the bot (or you) is in voice
         if before.channel != after.channel:
-            who = "The bot" if member.id == client.user.id else member.display_name
+            who = "The bot" if client.user and member.id == client.user.id else member.display_name
             where = f"is now in “{after.channel.name}”" if after.channel else "left voice"
             print(f"   Discord says: {who} {where}")
 

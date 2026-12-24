@@ -30,7 +30,9 @@ import platform
 import re
 import sys
 import time
+from collections.abc import Set
 from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 
@@ -53,7 +55,8 @@ AFTER_PHRASE = 0.25  # the clip runs on this long after "that", since Whisper's 
 KEEP_WORDS_SECONDS = 60  # what people said is forgotten with their audio (decision 0003)
 CAPTION_GAP = 1.0  # a pause this long in someone's speech starts a new caption line
 
-# Words Whisper writes for "clip", then for "that". Whisper sometimes hears "clip" as "flip" (docs/archive/status-2026-12.md).
+# Words Whisper writes for "clip", then for "that". Whisper sometimes hears "clip" as "flip"
+# (docs/archive/status-2026-12.md).
 CLIP_WORDS = {"clip", "clips", "flip", "klip"}
 THAT_WORDS = {"that", "this", "dat"}
 POLLY_WORDS = {"polly", "poly", "pauly", "paulie", "pollie"}  # "Polly" just before is part of the phrase
@@ -170,7 +173,7 @@ class Transcript:
         for user_id, until in checked_until.items():
             self.done_until[user_id] = max(self.done_until.get(user_id, float("-inf")), until)
 
-    def lines(self, start: float, end: float, leave_out: set[int] = frozenset(),
+    def lines(self, start: float, end: float, leave_out: Set[int] = frozenset(),
               cut: tuple[int, float] | None = None) -> list[tuple[int, str]]:
         """(person, phrase) for the speech between two moments, one line per phrase, in time order.
         `cut` (person, moment) leaves out what that person said from then on: their "clip that"."""
@@ -223,7 +226,7 @@ class Transcriber:
     def __init__(self, model: str | None = None):
         self.model = model or os.getenv("POLLY_WHISPER_MODEL") or ""
         self.graphics_chip = _graphics_chip_available()
-        self._faster = None
+        self._faster: Any = None  # the faster-whisper model, once it's needed
 
     @property
     def description(self) -> str:
@@ -237,7 +240,8 @@ class Transcriber:
         """Load the model (downloaded the first time, ~150–500 MB), so the first "clip that" isn't slow."""
         started = time.perf_counter()
         self.transcribe(np.zeros(WHISPER_RATE, dtype=np.float32))
-        log.info("Listening for \"clip that\" with %s (ready in %.1f s)", self.description, time.perf_counter() - started)
+        log.info("Listening for \"clip that\" with %s (ready in %.1f s)",
+                 self.description, time.perf_counter() - started)
 
     def transcribe(self, audio: np.ndarray, hint: bool = True) -> list[Word]:
         """The words in `audio`, with their timings. `hint=False` leaves out the "Polly, clip that!" hint."""

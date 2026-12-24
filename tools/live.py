@@ -189,7 +189,7 @@ def try_branch() -> None:
     (or until it's stopped). The shipped Polly is stopped meanwhile, so only one Polly is ever online,
     and started again afterwards if it was running."""
     if not WORK_PYTHON.exists():
-        sys.exit(f"This working copy has no Python environment yet. See the README: {HERE / 'README.md'}")
+        sys.exit(f"This working copy has no Python environment yet. See {HERE / 'CONTRIBUTING.md'}")
     if not token_is_set():
         sys.exit(f"The live copy has no bot token yet. Put the Polly bot's token in {LIVE / '.env'}")
     was_running = is_loaded()
@@ -226,8 +226,8 @@ def status() -> None:
         print("❌ Polly is not set up to run (python tools/live.py start).")
     else:
         info = run("launchctl", "print", f"{DOMAIN}/{LABEL}", capture_output=True, quiet=True).stdout
-        state = next((l.split("=", 1)[1].strip() for l in info.splitlines() if l.strip().startswith("state =")), "?")
-        pid = next((l.split("=", 1)[1].strip() for l in info.splitlines() if l.strip().startswith("pid =")), None)
+        found = dict(line.strip().split(" = ", 1) for line in reversed(info.splitlines()) if " = " in line)
+        state, pid = found.get("state", "?"), found.get("pid")
         print(("✅ Polly is running" + (f" (process {pid})" if pid else "")) if state == "running"
               else f"⚠️ Polly is set up but not running right now (state: {state}). It retries every 30 s; see the log.")
     commit = run("git", "-C", LIVE, "log", "-1", "--format=%h %s (%cr)", capture_output=True, quiet=True,
