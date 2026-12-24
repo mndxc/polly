@@ -1,9 +1,15 @@
 import wave
 from pathlib import Path
+from types import SimpleNamespace
 
 import av
 import numpy as np
 import pytest
+
+from polly.bot import Polly
+from polly.library import Library
+
+from .fake_discord import POLLY_ID, Guild
 
 
 def tone(seconds: float, rate: int = 48000, level: float = 0.5, freq: float = 440.0) -> np.ndarray:
@@ -41,3 +47,36 @@ def write_encoded(path: Path, mono: np.ndarray, codec: str, rate: int = 48000) -
 @pytest.fixture
 def make_tone():
     return tone
+
+
+@pytest.fixture
+def server():
+    """A made-up Discord server."""
+    return Guild("general", "clips", "soundboard")
+
+
+@pytest.fixture
+async def polly(tmp_path, server, monkeypatch):
+    """The real bot, in the made-up server, with an empty database."""
+    monkeypatch.delenv("POLLY_VOICE_TRIGGER", raising=False)
+    bot = Polly(Library(tmp_path / "data"), sync_commands=False)
+    bot._connection.user = SimpleNamespace(id=POLLY_ID)
+    monkeypatch.setattr(bot, "get_guild", lambda guild_id: server if guild_id == server.id else None)
+    yield bot
+    for task in list(bot._tasks):
+        task.cancel()
+    bot.library.close()
+
+
+@pytest.fixture
+def add_sound(polly, server):
+    """Puts a sound straight into the library: a tone, so there's something to trim and play."""
+    def add(name: str, added_by: int = 1, seconds: float = 4.0):
+        lib = polly.library
+        sound = lib.reserve(server.id, name, added_by)
+        path = lib.sound_path(server.id, sound.id)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        write_wav(path, tone(seconds), channels=2)
+        lib.finish(sound.id, seconds)
+        return lib.get(server.id, sound.id)
+    return add

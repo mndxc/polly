@@ -31,6 +31,18 @@ It's an ordinary Discord text channel where each sound is a button. Polly keeps 
 
 *The picture on a clip's post, drawn by Polly from made-up voices.*
 
+## How it's built
+
+Polly is written in Python with discord.py, SQLite and Whisper. The harder parts:
+
+- **Recording encrypted calls.** Discord encrypts voice end to end, and the library Polly uses to receive audio can't decrypt it. Polly decrypts every packet itself, puts late ones back in order, and lines everyone up in time.
+- **Remembering a minute cheaply.** Audio stays compressed, about 300 KB per person, and is only decoded when someone makes a clip.
+- **Hearing "clip that" without false alarms.** Whisper checks each person's speech when they pause. It's told to expect the phrase, which can make it hear "clip that" in a cough, so short sounds are checked again without that hint.
+- **Cutting the phrase out.** "Clip that" is removed from the clip by muting only the person who said it, so everyone else's laughter stays.
+- **Testing without Discord.** The tests run the real bot, database and audio code against a stand-in for Discord, on macOS, Windows and Linux.
+
+[Architecture](docs/architecture.md) goes further, and the [decision records](docs/decisions/README.md) say why things are the way they are.
+
 ## Privacy
 
 Polly listens to everyone in the call, so tell people before you add it. Anyone can type `/privacy` to stay out of clips. [Privacy](PRIVACY.md) lists everything Polly hears, keeps and shares.

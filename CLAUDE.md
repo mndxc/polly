@@ -19,8 +19,7 @@ Milestones 1 (recording test) and 2 (soundboard) are done. See **`docs/status.md
 ## The team
 - **Owner:** the only developer (repo owner, develops on **macOS**). Merges their own PRs.
 - **Collaborator:** a friend who uses Polly and sometimes sends recommendations through the owner. Doesn't work in the repo (decision 0013).
-- A third friend uses Polly but doesn't code.
-- The owner is beginner-to-intermediate. Explain things in plain language, avoid jargon, and say what a command does before running it.
+- Notes about people, and how the owner likes to work, go in `CLAUDE.local.md`, which Git ignores. This repo is public.
 
 ## Keep the "How Polly works" page up to date
 The friends read **`docs/how-polly-works.md`** on GitHub: a plain explanation plus a diagram, **`docs/how-polly-works.svg`** (a picture file with fixed colours and a white background, so it reads in GitHub's light and dark modes).
