@@ -8,7 +8,7 @@ import discord
 import numpy as np
 import pytest
 
-from polly import bot, player
+from polly import player, replies, sounds
 
 from .conftest import tone, write_wav
 
@@ -49,7 +49,8 @@ class Response:
 def press(tmp_path, monkeypatch):
     path = tmp_path / "1.wav"
     path.touch()
-    monkeypatch.setattr(bot, "activity", MagicMock())
+    monkeypatch.setattr(sounds, "activity", MagicMock())
+    monkeypatch.setattr(replies, "activity", MagicMock())
 
     async def go(play, fails=False):
         events = []
@@ -64,7 +65,7 @@ def press(tmp_path, monkeypatch):
             response=Response(events, fails), followup=SimpleNamespace(send=AsyncMock()))
         polly = SimpleNamespace(library=MagicMock(sound_path=lambda *_: path), start_listening=MagicMock())
         sound = SimpleNamespace(name="x", id=1, guild_id=1)
-        return await bot.Polly.play_sound(polly, interaction, sound, "button"), events, interaction
+        return await sounds.Sounds.play_sound(polly, interaction, sound, "button"), events, interaction
 
     return go
 

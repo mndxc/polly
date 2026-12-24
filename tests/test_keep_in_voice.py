@@ -2,7 +2,7 @@
 import asyncio
 from types import SimpleNamespace
 
-from polly.bot import VOICE_STUCK_CHECKS, Polly
+from polly.presence import VOICE_STUCK_CHECKS, Presence
 
 
 class FakeVoice:
@@ -45,7 +45,7 @@ def make(vc_state=None, people=1, auto_join=True, sent_away=False):
 
 
 def check(bot, guild, stuck):
-    asyncio.run(Polly.check_voice(bot, guild, stuck))
+    asyncio.run(Presence.check_voice(bot, guild, stuck))
 
 
 def test_rejoins_when_dropped_and_people_are_still_there():
