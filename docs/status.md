@@ -4,6 +4,15 @@ The maintainer's working notes, newest first: what was done, what's unproven, an
 
 Add an entry at the end of each work session. When this page gets long, move the oldest entries to `archive/`: [2026-12-11 and 12](archive/status-2026-12.md).
 
+## 2026-12-24: Clips named after what was said (owner)
+**Done**
+- **A new clip's button quotes the last thing said in it** instead of *clip 7* (decision 0019). The rules are in `polly/naming.py`, with tests in `tests/test_naming.py`. No new packages.
+- Tried offline on the 20 saved sounds: 19 got a usable name, and one that is only a long "Ohhhh" would keep its number.
+- Fixed along the way: MP3 file names leave out characters that files can't have, such as "?" on Windows.
+
+**Next**
+- **Not yet tried in a call.** Make a few clips and see whether the names help; adjust the skipped words if not.
+
 ## 2026-12-24: bot.py split by job; style and type checks (owner)
 **Done**
 - **`polly/bot.py` went from 1,351 lines to about 110.** Its parts are now `presence`, `soundboard`, `trimming`, `clipping`, `sounds` and `commands`, on a shared `base` (see `architecture.md`). All 86 functions and settings were moved word for word and compared with the original by a script; the slash commands are identical.

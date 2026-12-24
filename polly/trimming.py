@@ -12,7 +12,7 @@ import discord
 from . import activity, audio, panel, picture
 from .base import PollyBase
 from .captions import with_trim_note
-from .clip_files import draw_clip_picture, trim_sound
+from .clip_files import draw_clip_picture, mp3_path, trim_sound
 from .library import Sound
 from .replies import refuse, say
 
@@ -27,7 +27,7 @@ class Trimming(PollyBase):
         action = f"trim “{sound.name}” (cut {cut_start:g} s from the start, {cut_end:g} s from the end)"
         await interaction.response.defer(ephemeral=True, thinking=True)
         with tempfile.TemporaryDirectory() as tmp:
-            preview = Path(tmp) / f"{sound.name}.mp3"
+            preview = mp3_path(Path(tmp), sound.name)
             try:
                 async with self.trim_lock(sound.id):
                     duration, whole = await self._apply_trim(sound, cut_start, cut_end, preview)
@@ -125,7 +125,7 @@ class Trimming(PollyBase):
                 await refuse(interaction, action, new)
                 return
             with tempfile.TemporaryDirectory() as tmp:
-                preview = Path(tmp) / f"{sound.name}.mp3"
+                preview = mp3_path(Path(tmp), sound.name)
                 try:
                     duration, whole = await self._apply_trim(sound, new[0], new[1], preview)
                     files, view = await self.clip_post_parts(interaction.guild, sound, preview, new)

@@ -17,6 +17,7 @@ Polly is one Python program. It connects to Discord with [discord.py](https://gi
 | `polly/commands.py` | The slash commands. Each hands over to a part above |
 | `polly/panel.py` | The buttons, menus and forms, and the soundboard's text |
 | `polly/captions.py` | The text on a clip's post |
+| `polly/naming.py` | A new clip's name, from the last thing said in it |
 | `polly/clip_files.py` | A clip's sound, MP3 and picture, without anything to do with Discord |
 | `polly/channels.py`, `polly/replies.py` | Small helpers: finding text channels, and answering one person |
 | `polly/player.py` | Joins voice and plays sounds |
@@ -35,7 +36,7 @@ Each part is a class, and they build on each other in one direction only: `base`
 
 ## The two main paths
 
-**Making a clip.** `recorder` keeps each person's compressed audio. When someone pauses, or every 4 seconds if they keep talking, `trigger` checks their speech. On "clip that", or a press of the button, `clipping` takes the last 15 seconds, `clip_files` turns it into one evened-out sound using `recorder` and `audio`, and `library` keeps track of it. Then `clipping` posts it and `soundboard` adds its button.
+**Making a clip.** `recorder` keeps each person's compressed audio. When someone pauses, or every 4 seconds if they keep talking, `trigger` checks their speech. On "clip that", or a press of the button, `clipping` takes the last 15 seconds, `clip_files` turns it into one evened-out sound using `recorder` and `audio`, and `library` keeps track of it. `naming` turns the last thing said into its name. Then `clipping` posts it and `soundboard` adds its button.
 
 **Playing a sound.** A button press reaches `sounds`, which finds the file through `library` and hands it to `player`. Polly acknowledges the press while the sound starts, so neither waits for the other.
 

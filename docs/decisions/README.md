@@ -22,3 +22,4 @@ One short file per decision: what was decided, why, and what it rules out. Befor
 | [0016](0016-captions-and-back-to-back-clips.md) | Clips show who said what, leave out "clip that", and can follow each other back to back |
 | [0017](0017-one-bot-in-polly-lab.md) | One bot online: the real Polly lives in Polly Lab |
 | [0018](0018-one-bot-test-on-the-real-polly.md) | One bot: no Polly Test, branches are tried on the real Polly |
+| [0019](0019-clips-named-after-last-words.md) | New clips are named after the last thing said in them |
