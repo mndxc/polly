@@ -10,6 +10,9 @@ Add an entry at the end of each work session. When this page gets long, move the
 - **`python tools/usage.py`** sums the log up. From the first day in the friends' server: 15 of 21 clips were trimmed, usually in 3 steps, down to about 2.5 seconds.
 - **"Ends at" only lists times after the start, and "Starts at" only times before the end.** Before, a clip starting at 12.5 s still offered ends from 3 s. Posts made earlier get the new menus the next time they're trimmed.
 
+**Decided**
+- **Clips stay 15 seconds, untrimmed at first.** Of the 15 clips trimmed so far, 2 kept something from before the last 10 seconds. Starting clips at the last 10 was considered and dropped: the picture already shows where the talking is, so the first cut is quick anyway.
+
 **Next**
 - Not yet tried in Discord. Later, compare the number of trim steps with the numbers above.
 
