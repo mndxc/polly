@@ -1,0 +1,29 @@
+name: Something isn't working
+description: Report a problem with Polly
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Issues are public. Leave out bot tokens, recordings, and other people's names and Discord IDs."
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what Polly did instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can it be repeated?
+  - type: input
+    id: version
+    attributes:
+      label: Version and computer
+      description: "If you run Polly: the commit or version, and the operating system."
+  - type: textarea
+    id: log
+    attributes:
+      label: Log lines
+      description: From around the time it happened, with names and IDs removed.
+      render: text

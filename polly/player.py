@@ -91,7 +91,7 @@ async def join_channel(channel) -> discord.VoiceClient:
 
     If Polly stopped while in voice (a crash, or Ctrl+C), Discord can still think
     it's in the channel and never answer a new join. Telling Discord "not in any
-    channel" first clears that (found in the recording test, see status.md).
+    channel" first clears that (found in the recording test, see docs/archive/status-2026-12.md).
     """
     guild = channel.guild
     for attempt in (1, 2):

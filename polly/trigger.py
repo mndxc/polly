@@ -10,7 +10,7 @@ silicon only), and otherwise on the processor (faster-whisper, any computer,
 including Windows). On the owner's M1 Pro either one takes about 0.3–0.5 s
 to check 8 s of speech.
 
-Lessons from the test clip bot (docs/status.md):
+Lessons from the test clip bot (docs/archive/status-2026-12.md):
 - Whisper must never retry when it thinks it repeated itself: we really do say
   "yo yo yo yo". One attempt at temperature 0, plus a generous output cap.
 - "clip" is sometimes heard as "flip", so both count.
@@ -53,7 +53,7 @@ AFTER_PHRASE = 0.25  # the clip runs on this long after "that", since Whisper's 
 KEEP_WORDS_SECONDS = 60  # what people said is forgotten with their audio (decision 0003)
 CAPTION_GAP = 1.0  # a pause this long in someone's speech starts a new caption line
 
-# Words Whisper writes for "clip", then for "that". Whisper sometimes hears "clip" as "flip" (status.md).
+# Words Whisper writes for "clip", then for "that". Whisper sometimes hears "clip" as "flip" (docs/archive/status-2026-12.md).
 CLIP_WORDS = {"clip", "clips", "flip", "klip"}
 THAT_WORDS = {"that", "this", "dat"}
 POLLY_WORDS = {"polly", "poly", "pauly", "paulie", "pollie"}  # "Polly" just before is part of the phrase

@@ -2,7 +2,7 @@
 
 Polly sits in your voice channel and remembers the last 60 seconds of everyone's audio. Say "clip that", or press the clip button, and the last 15 seconds become a sound on the soundboard. Pressing that sound's button plays it back into the call.
 
-![How Polly works: audio from the voice channel goes into Polly's 60-second memory. Whisper listens for "clip that", or someone presses the Clip that button; either way Polly makes a 30-second clip and saves it in the sound library, and a button appears in #soundboard. Pressing a button plays the sound back into the call.](how-polly-works.svg)
+![How Polly works: audio from the voice channel goes into Polly's 60-second memory. Whisper listens for "clip that", or someone presses the Clip that button; either way Polly makes a 15-second clip and saves it in the sound library, and a button appears in #soundboard. Pressing a button plays the sound back into the call.](how-polly-works.svg)
 
 Red marks the clipping path. Saying "clip that" and pressing the button lead to the same step. Sounds are only ever played with buttons, never by voice.
 
