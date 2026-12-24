@@ -14,7 +14,7 @@ Polly listens to voice calls, so this page says exactly what it hears, keeps and
 | Clips and uploaded sounds | The computer running Polly | Until someone deletes them. A trimmed sound keeps its full original, so the trim can be undone |
 | How loud each person was in a clip, with their Discord ID (numbers, not their voice) | The computer running Polly | Until the clip is deleted |
 | Who used `/privacy` | The computer running Polly | Until they opt back in |
-| Logs: the Discord name or ID of whoever pressed a button, used a command or said "clip that", when, and what it did, including clip names | The computer running Polly | Until newer entries push them out (up to about 25 MB for each of two logs) |
+| Logs: the Discord name or ID of whoever pressed a button, used a command or said "clip that", when, what it did (including clip names), how long it took, and how many people were in the call. Whoever runs Polly can read them to fix problems and see how it's used | The computer running Polly | Until newer entries push them out (up to about 25 MB for each of two logs) |
 
 ## What Polly posts in Discord
 

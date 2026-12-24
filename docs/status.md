@@ -4,6 +4,15 @@ The maintainer's working notes, newest first: what was done, what's unproven, an
 
 Add an entry at the end of each work session. When this page gets long, move the oldest entries to `archive/`: [2026-12-11 and 12](archive/status-2026-12.md).
 
+## 2026-12-24: Fuller activity log; trim menus that follow each other (owner)
+**Done**
+- **The activity log** now ends each line with how long it took and how many people were in the call (`[0.4 s, 3 in call]`). It also notes opened rename forms, delete questions, "keep it", and sounds picked in Edit sounds.
+- **`python tools/usage.py`** sums the log up. From the first day in the friends' server: 15 of 21 clips were trimmed, usually in 3 steps, down to about 2.5 seconds.
+- **"Ends at" only lists times after the start, and "Starts at" only times before the end.** Before, a clip starting at 12.5 s still offered ends from 3 s. Posts made earlier get the new menus the next time they're trimmed.
+
+**Next**
+- Not yet tried in Discord. Later, compare the number of trim steps with the numbers above.
+
 ## 2026-12-24: Clips named after what was said (owner)
 **Done**
 - **A new clip's button quotes the last thing said in it** instead of *clip 7* (decision 0019). The rules are in `polly/naming.py`, with tests in `tests/test_naming.py`. No new packages.

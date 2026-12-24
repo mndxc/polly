@@ -266,7 +266,8 @@ class Clipping(Presence, Soundboard, Trimming):
                 return
             lines, sentences = await self.words_in_clip(guild, start, end, cut)
             sound, preview = self.name_clip(sound, sentences, preview)
-            activity.polly(guild, f"{who} said “clip that” → “{sound.name}” ({duration:.1f} s) in #{vc.channel}")
+            activity.polly(guild, f"{who} said “clip that” → “{sound.name}” ({duration:.1f} s) in #{vc.channel} "
+                                  f"{activity.details(time.monotonic() - end, vc.channel)}")
             news = (f"🎬 {member.mention} said “clip that”: the last {end - start:.0f} seconds{note} "
                     f"→ **{sound.name}** ({duration:.1f} s). Its button is on the soundboard. {TRIM_TIP}")
             files, view = await self.clip_post_parts(guild, sound, preview)

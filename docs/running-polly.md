@@ -52,6 +52,10 @@ Run these from this folder, with `.venv/bin/python` in place of `python`:
 
 `try` uses the real bot, sounds and database, so keep it short.
 
+## How it's being used
+
+`data/activity.log` has a line for everything people do with Polly: who, what, how long it took and how many people were in the call. `python tools/usage.py` sums it up: who uses it, the most played sounds, what happens to clips, how long trimming takes, and what didn't work. Add `--days 7` for the last week. It only reads the log on this computer.
+
 ## Backups
 
 Everything Polly saves is in `data/` (`polly-live/data/` with the always-on setup). Stop Polly, copy that folder, and start it again.
