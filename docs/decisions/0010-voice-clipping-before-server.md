@@ -1,5 +1,5 @@
 # 0010: Voice clipping comes right after the soundboard
-**Date:** 2026-12-11 · **Status:** decided
+**Date:** 2026-12-11 · **Status:** decided (the cloud server plan: replaced by 0020)
 
 Polly's own clipping and the "Polly, clip that" voice trigger move up to **milestone 3**, straight after the soundboard basics. They come before the cloud server, the web panel and the recordings import. Milestone 1 is counted as done; its one loose end, recording in Python, becomes the first step of milestone 3.
 

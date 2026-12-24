@@ -5,6 +5,5 @@
 - **Tile size:** how big and how many per screen? Depends on who has a second monitor vs. uses a phone.
 - **Discord overlay:** can bot buttons be clicked in Discord's in-game overlay? A 5-minute test once a bot exists.
 - **Discord's built-in soundboard:** Polly could load favorite clips into Discord's own soundboard slots (8 free, up to 48 boosted). Needs confirming.
-- **Hosting provider** and server size (speech recognition may need ~$10–20/month instead of $5).
 - **Clip import format** (on hold, decision 0013): if the Craig import is ever wanted, the collaborator should review `clip-import-format.md` against what his Craig processor actually produces.
 - **Craig auto-record:** Polly can't start Craig, because bots can't run another bot's slash commands. Craig has its own `/autorecord` command that starts recording when someone joins a chosen channel, but it seems to be for Patreon supporters only. On hold with the Craig import (decision 0013). If it comes back: check craig.chat for which tier it needs, what it costs, and whether it fits how his Craig processor picks up recordings.

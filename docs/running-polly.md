@@ -4,6 +4,8 @@ There's no public Polly to invite. To have it in your server, you run your own c
 
 The computer has to stay on: Polly is offline when it is. macOS on Apple silicon is what Polly runs on every day. The tests also pass on Windows and Linux, but it hasn't been run there for real use.
 
+Polly is made for a computer you already have. A rented Linux server is a possible way to adapt it, but nobody has tried it, there's no guide for it, and it isn't planned ([decision 0020](decisions/0020-no-rented-server.md)). It would need enough processor power for speech recognition, and the call's audio would pass through that server.
+
 ## 1. Make a bot
 
 1. In the [Discord Developer Portal](https://discord.com/developers/applications), press **New Application** and name it. For its profile picture, you can upload [this one](images/polly.png) on the **Bot** page.

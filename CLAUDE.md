@@ -6,29 +6,30 @@ Read this first. The owner builds Polly alone (decision 0013); the collaborator 
 A Discord bot. Polly joins the friends' voice channel, keeps a rolling 60-second buffer of everyone's audio, and saves a clip when someone says "clip that" (no need to say "Polly" first, decision 0014). Clips and uploaded sounds form a large soundboard that plays back into the voice channel.
 
 ## Current status
-Milestones 1 (recording test) and 2 (soundboard) are done. See **`docs/status.md`** for the latest progress and the next steps (older entries are in `docs/archive/`). Read it first when you start a session, and add an entry to it when you finish one. Milestone 3 (clipping, including the "clip that" voice trigger) is built; what's left is a two-person test. The borrowed Docker test clip bot is retired and deleted (2026-12-12). After that comes milestone 4 in `docs/roadmap.md`.
+Milestones 1 (recording test) and 2 (soundboard) are done. See **`docs/status.md`** for the latest progress and the next steps (older entries are in `docs/archive/`). Read it first when you start a session, and add an entry to it when you finish one. Milestone 3 (clipping, including the "clip that" voice trigger) is built; what's left is a two-person test. The borrowed Docker test clip bot is retired and deleted (2026-12-12). Milestone 4 (a rented server) is dropped (decision 0020); the rest of `docs/roadmap.md` is ideas for later.
 
 ## Rules that don't change without a new decision record
 - **Everything happens in Discord, plus an optional web page.** Never propose an app that users must install (decision 0001).
 - **Voice is only for capturing clips. Playback is always buttons.** Never add "Polly, play X" (decision 0002).
 - **The real Polly runs always on the owner's Mac** from `polly-live` (a separate copy on `main`) with its own bot, and joins voice by itself; its soundboard channel is kept tidy (decision 0011). It's in the friends' server and in **Polly Lab**, and is the only bot: there is no test bot any more (decision 0018). After merging to `main`, run `python tools/live.py update`.
+- **Never plan or suggest renting a server for Polly**, or any other running cost. It stays on the owner's Mac. The docs may say that others could adapt it (decision 0020).
 - **Clip sources:** Polly's live clips. Clips from the collaborator's separate Craig-recording processor (decision 0008) are on hold until he wants them (decision 0013); `docs/clip-import-format.md` is the draft interface.
 - Check `docs/decisions/` before suggesting a change of direction. If a new decision is made, add a numbered file there (copy the format of the existing ones) and update this file if it changes a rule.
 
 ## The team
 - **Owner:** the only developer (repo owner, develops on **macOS**). Merges their own PRs.
 - **Collaborator:** a friend who uses Polly and sometimes sends recommendations through the owner. Doesn't work in the repo (decision 0013).
-- A third friend uses Polly but doesn't code.
-- The owner is beginner-to-intermediate. Explain things in plain language, avoid jargon, and say what a command does before running it.
+- Notes about people, and how the owner likes to work, go in `CLAUDE.local.md`, which Git ignores. This repo is public.
 
 ## Keep the "How Polly works" page up to date
 The friends read **`docs/how-polly-works.md`** on GitHub: a plain explanation plus a diagram, **`docs/how-polly-works.svg`** (a picture file with fixed colours and a white background, so it reads in GitHub's light and dark modes).
+- The README and the how-to-use page show the soundboard in **`docs/images/soundboard.png`**, a drawing with made-up sounds. When the start message or its buttons change, edit `soundboard.html` next to it and take a new picture (the command is at the top of that file).
 - Whenever a change alters what users see or how Polly behaves (commands, buttons, clipping, the "clip that" trigger, joining/leaving, privacy, timings, where it runs, what's next), update both files in the same branch, keeping the diagram, the command table and "What's left" true. Keep `docs/how-to-use-polly.md` in step too.
 - It's written for the friends: plain words, no developer details (no file paths, test-bot names or tool commands).
 
 ## Working rules
 - **Never commit secrets.** Bot tokens, client secrets and passwords live in `.env`, which is git-ignored. If a token is ever committed, tell the user to reset it in the Discord Developer Portal immediately.
-- Work on a branch and open a pull request. Don't push straight to `main`: merging to `main` will deploy the live bot (once auto-deploy exists).
+- Work on a branch and open a pull request. Don't push straight to `main`: `main` is what the live bot runs.
 
 ## Pull request routine (do it in one go, no trial and error)
 - **Commit automatically, without asking,** each time a change is finished (a doc updated, a feature working), with a clear message. Commit on the working branch, never on `main`: if you're on `main`, make a branch first. Pushing and pull requests still wait until the end of the session or until the developer says to ship.

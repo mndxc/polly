@@ -11,6 +11,14 @@ Someone says something great. You say **"clip that"**, and the last 15 seconds b
 
 [![Audio from the voice channel goes into Polly's 60-second memory. Saying "clip that" or pressing the Clip that button makes a 15-second clip, which is saved and gets a button in #soundboard. Pressing a button plays it into the call.](docs/how-polly-works.svg)](docs/how-polly-works.md)
 
+## The soundboard
+
+It's an ordinary Discord text channel where each sound is a button. Polly keeps it up to date: a new clip gets its button within moments, and renaming or deleting a sound changes it right away. There's nothing to install.
+
+![The soundboard channel in Discord: Polly's message explains how it works, with buttons to clip, add, stop and edit, and below it are 14 sound buttons with names like "Who invited the goat?"](docs/images/soundboard.png)
+
+*A drawing of the channel with made-up sounds.*
+
 ## What it does
 
 - **Clips by voice or button.** Whisper listens for "clip that" on the computer running Polly, so no audio goes to an outside speech service.
@@ -22,6 +30,18 @@ Someone says something great. You say **"clip that"**, and the last 15 seconds b
 ![A clip's picture: one row for each of three people showing when they talked, with the kept part in orange and a ruler in seconds](docs/images/clip-picture.png)
 
 *The picture on a clip's post, drawn by Polly from made-up voices.*
+
+## How it's built
+
+Polly is written in Python with discord.py, SQLite and Whisper. The harder parts:
+
+- **Recording encrypted calls.** Discord encrypts voice end to end, and the library Polly uses to receive audio can't decrypt it. Polly decrypts every packet itself, puts late ones back in order, and lines everyone up in time.
+- **Remembering a minute cheaply.** Audio stays compressed, about 300 KB per person, and is only decoded when someone makes a clip.
+- **Hearing "clip that" without false alarms.** Whisper checks each person's speech when they pause. It's told to expect the phrase, which can make it hear "clip that" in a cough, so short sounds are checked again without that hint.
+- **Cutting the phrase out.** "Clip that" is removed from the clip by muting only the person who said it, so everyone else's laughter stays.
+- **Testing without Discord.** The tests run the real bot, database and audio code against a stand-in for Discord, on macOS, Windows and Linux.
+
+[Architecture](docs/architecture.md) goes further, and the [decision records](docs/decisions/README.md) say why things are the way they are.
 
 ## Privacy
 
@@ -41,7 +61,7 @@ There's no public Polly to invite: you run your own copy, on a computer that sta
 
 ## Status
 
-Polly is in regular use by the group of friends it was built for, running on a Mac. The soundboard and clipping are built. Next is a small cloud server, then a web page with bigger buttons: see the [roadmap](docs/roadmap.md) and [changelog](CHANGELOG.md).
+Polly is in regular use by the group of friends it was built for, running on a Mac. The soundboard and clipping are built. It's meant to run on a computer you already have, and there's no plan to move it to a rented server. The [roadmap](docs/roadmap.md) has ideas for later, and the [changelog](CHANGELOG.md) has what's new.
 
 ## License
 

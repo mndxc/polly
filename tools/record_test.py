@@ -276,11 +276,11 @@ def report(recorder: Recorder, counts: Counts, files: list[Path], folder: Path) 
     print(f"• Audio decoding errors: {counts.opus_errors}")
     failed = counts.dave_failed + counts.unencrypted
     if counts.opus_errors:
-        print("\n❌ The audio decoder hit an error, which can stop the recording. Send this whole report to Claude.")
+        print("\n❌ The audio decoder hit an error, which can stop the recording. Keep this whole report.")
     elif counts.packets and failed <= max(5, total // 100):
         print("\n✅ Looks good on paper. Now LISTEN to the files: is it clean, or choppy/robotic/silent?")
     elif counts.packets:
-        print("\n⚠️ Too many errors. Send this whole report to Claude.")
+        print("\n⚠️ Too many errors. Keep this whole report.")
     print(f"\nFiles are in: {folder}")
     for f in files:
         print(f"   {f.name}")

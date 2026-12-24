@@ -4,6 +4,10 @@ Polly is a soundboard for our Discord voice calls. You press a button and everyo
 
 You don't need to install anything or type any commands. **Polly is always on** and joins your voice channel by itself when you do. Everything is a button in the **soundboard channel**, and Polly keeps that channel tidy so the buttons are always at the bottom.
 
+![The soundboard channel: Polly's message with the control buttons, and a button for every sound below it](images/soundboard.png)
+
+*What the channel looks like, drawn with made-up sounds. Buttons appear and change by themselves as people clip, add, rename and delete sounds.*
+
 Want to see what happens behind the scenes? [How Polly works](how-polly-works.md) has a diagram.
 
 ---

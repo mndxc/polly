@@ -1,5 +1,5 @@
 # 0011: The real Polly runs always on the owner's Mac, joins voice by itself, and keeps its soundboard channel tidy
-**Date:** 2026-12-11 · **Status:** decided
+**Date:** 2026-12-11 · **Status:** decided ("for now" and the cloud server plan: replaced by 0020)
 
 **Always on, on the owner's Mac (for now).** The real Polly runs all the time on the owner's Mac, from a separate copy of the code (`polly-live`, next to the repo) that stays on `main`. macOS starts it at login, restarts it if it crashes, and keeps the Mac awake while it runs. `tools/live.py` sets it up and controls it. Working on a branch never changes the live bot.
 

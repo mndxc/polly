@@ -9,6 +9,6 @@
 - **Code still has to work on Windows** (decision 0009 notes): the friends or a future helper may run it there, and the cross-platform rule is cheap to keep.
 - **Craig recordings (0008):** his Craig processor is his own project. Milestone 5½ (importing its clips) is on hold until he says he wants it. `docs/clip-import-format.md` stays as a draft; the owner may change it freely until someone actually builds against it.
 
-**Why:** the collaborator turned out not to be interested in helping develop the project in this way. Planning around two developers was adding steps nobody would take.
+**Why:** one person does all the building, so planning around two developers only added steps.
 
 **Rules out:** waiting on the collaborator for anything.

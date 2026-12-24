@@ -53,6 +53,8 @@ The real Polly runs all the time on the owner's Mac: it starts when the Mac does
 
 - A two-person test of "clip that", including both saying it at once and saying it mid-sentence.
 - Watch for false clips. If they happen, require "Polly" before "clip that" again.
-- After that: running Polly on a small cloud server that updates itself. Later still, a web page with big sound tiles and search.
+- Maybe later: a web page with big sound tiles and search.
+
+Polly runs on one of our own computers and stays there. When that computer is off, Polly is too.
 
 For step-by-step instructions, see [How to use Polly](how-to-use-polly.md).

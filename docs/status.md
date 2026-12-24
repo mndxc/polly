@@ -4,6 +4,15 @@ The maintainer's working notes, newest first: what was done, what's unproven, an
 
 Add an entry at the end of each work session. When this page gets long, move the oldest entries to `archive/`: [2026-12-11 and 12](archive/status-2026-12.md).
 
+## 2026-12-24: No rented server; a picture of the soundboard (owner)
+**Decided**
+- **Polly stays on the owner's Mac.** The cloud server (milestone 4) is dropped, because the owner won't pay for one (decision 0020). The docs now only mention a server as something others could adapt.
+
+**Done**
+- **The README and the how-to-use page show the soundboard.** It's a drawing made from Polly's real text and buttons, with made-up sounds, so nobody's words are in it.
+- **Tests for clipping, trimming, sounds and the soundboard.** They run the real bot against a stand-in for Discord (`tests/fake_discord.py`), including "clip that" from the microphone to the button. The tests now run 80% of the code, up from 56%. Of 16 bugs put in on purpose, 15 were caught; the other is covered by a second safeguard (one "clip that" still makes one clip). Still thinly tested: joining voice, the slash commands, and starting up.
+- **The README says how Polly is built**, and private notes about people moved out of the public files into `CLAUDE.local.md`, which Git ignores.
+
 ## 2026-12-24: Ignored "clip that"s, and buttons that stay put (owner)
 **Done**
 - **A quick "clip that" was often thrown away.** Short ones are checked twice, the second time without Whisper's hint, and that had to be exactly "clip that". In a test with nine computer voices it threw away 19 of 35 real ones, mostly heard as "click that" or "clear that". Now "cl… that" or "gl… that" counts the second time (`nearly_trigger`).
