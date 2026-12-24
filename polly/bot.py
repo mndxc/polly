@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import logging
 import os
 import signal
+from collections.abc import Mapping
+from typing import Any
 
 import discord
 from discord import app_commands
@@ -55,10 +58,8 @@ class Polly(Clipping, Sounds):
             self._background(self.listen_for_clip_that())
         self._background(self.keep_in_voice())
         # "Stop" from macOS (tools/live.py) or Linux: shut down properly, leaving voice first. Ctrl+C already does.
-        try:
+        with contextlib.suppress(NotImplementedError, AttributeError):  # Windows has no SIGTERM handlers here
             asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, lambda: self._background(self.close()))
-        except (NotImplementedError, AttributeError):  # Windows has no SIGTERM handlers here
-            pass
 
     async def on_ready(self) -> None:
         log.info("Logged in as %s in %d server(s)", self.user, len(self.guilds))
@@ -92,8 +93,9 @@ class Polly(Clipping, Sounds):
         await super().close()
 
     async def on_interaction(self, interaction: discord.Interaction) -> None:
-        # Every button press and command that reaches Polly, so "nothing happened" can be told apart from "never arrived"
-        data = interaction.data or {}
+        # Every button press and command that reaches Polly, so "nothing happened" can be told apart
+        # from "never arrived"
+        data: Mapping[str, Any] = interaction.data or {}
         what = data.get("custom_id") or (f"/{data['name']}" if "name" in data else interaction.type.name)
         log.info("Received %s from %s", what, interaction.user)
 
@@ -103,7 +105,5 @@ class Polly(Clipping, Sounds):
         log.error("Command failed", exc_info=error)
         name = interaction.command.name if interaction.command else "?"
         activity.failed(interaction, f"/{name}", str(getattr(error, "original", error)))
-        try:
+        with contextlib.suppress(discord.HTTPException):
             await say(interaction, "Something went wrong.")
-        except discord.HTTPException:
-            pass

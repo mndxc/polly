@@ -113,7 +113,8 @@ class Sounds(Presence, Soundboard, Trimming):
                                         f"Its button is on the soundboard.", ephemeral=True)
         voice = getattr(interaction.user, "voice", None)
         if voice and voice.channel:  # let the people in the call know
-            await self.announce(interaction.guild, voice.channel, f"🔊 {interaction.user.mention} added **{sound.name}** to the soundboard.")
+            await self.announce(interaction.guild, voice.channel,
+                                f"🔊 {interaction.user.mention} added **{sound.name}** to the soundboard.")
         await self.refresh_panels(interaction.guild)
 
     # --- renaming ---
@@ -129,7 +130,8 @@ class Sounds(Presence, Soundboard, Trimming):
         activity.record(interaction, action)
         return new_name
 
-    async def rename_button_pressed(self, interaction: discord.Interaction, sound_id: int, from_post: bool = True) -> None:
+    async def rename_button_pressed(self, interaction: discord.Interaction, sound_id: int,
+                                    from_post: bool = True) -> None:
         """✏️ Rename on a clip's post or in the Edit sounds list: open the form with the current name filled in."""
         sound = self.library.get(interaction.guild_id or 0, sound_id)
         if sound is None:
@@ -181,7 +183,8 @@ class Sounds(Presence, Soundboard, Trimming):
                 preview = Path(tmp) / f"{renamed}.mp3"
                 try:
                     async with self.trim_lock(sound_id):
-                        samples = await asyncio.to_thread(audio.decode, self.library.sound_path(sound.guild_id, sound_id))
+                        path = self.library.sound_path(sound.guild_id, sound_id)
+                        samples = await asyncio.to_thread(audio.decode, path)
                         await asyncio.to_thread(audio.write_mp3, preview, samples)
                         files, view = await self.clip_post_parts(interaction.guild, sound, preview,
                                                                  self.library.cuts(sound_id))
@@ -189,8 +192,8 @@ class Sounds(Presence, Soundboard, Trimming):
                     await interaction.edit_original_response(content=content, attachments=files, view=view)
                 except Exception as e:  # the rename itself worked: just say so
                     log.info("Couldn't update the clip's post after renaming: %s", e)
-        await interaction.followup.send(f"✏️ Renamed **{old}** to **{renamed}**. Its soundboard button has the new name.",
-                                        ephemeral=True)
+        await interaction.followup.send(f"✏️ Renamed **{old}** to **{renamed}**. Its soundboard button "
+                                        "has the new name.", ephemeral=True)
         await self.refresh_panels(interaction.guild)
 
     # --- the Edit sounds list and deleting ---

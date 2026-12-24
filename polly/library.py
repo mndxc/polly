@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 MAX_NAME_LENGTH = 32
@@ -126,11 +126,12 @@ class Library:
         try:
             cur = self.db.execute(
                 "INSERT INTO sounds (guild_id, name, duration, added_by, added_at) VALUES (?, ?, 0, ?, ?)",
-                (guild_id, name, added_by, datetime.now(timezone.utc).isoformat()),
+                (guild_id, name, added_by, datetime.now(UTC).isoformat()),
             )
         except sqlite3.IntegrityError:
             raise InvalidName(f"There's already a sound called “{name}”.") from None
         self.db.commit()
+        assert cur.lastrowid is not None  # it always has one after an INSERT
         return Sound(cur.lastrowid, guild_id, name, 0.0, added_by, 0)
 
     def finish(self, sound_id: int, duration: float) -> None:
@@ -259,7 +260,8 @@ class Library:
         return self.db.execute("SELECT 1 FROM tidy_channels WHERE channel_id = ?", (channel_id,)).fetchone() is not None
 
     def start_message(self, channel_id: int) -> int | None:
-        row = self.db.execute("SELECT message_id FROM panels WHERE channel_id = ? AND page = -1", (channel_id,)).fetchone()
+        row = self.db.execute(
+            "SELECT message_id FROM panels WHERE channel_id = ? AND page = -1", (channel_id,)).fetchone()
         return row[0] if row else None
 
     def remove_panel(self, message_id: int) -> None:

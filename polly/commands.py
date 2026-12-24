@@ -73,7 +73,8 @@ def add_commands(bot: Polly) -> None:
         items = lib.sounds(interaction.guild_id or 0)
         activity.record(interaction, f"/sounds ({len(items)} listed)")
         if not items:
-            await interaction.response.send_message("No sounds yet. Add one with `/upload` or the soundboard's **➕ Add a sound** button.", ephemeral=True)
+            await interaction.response.send_message(
+                "No sounds yet. Add one with `/upload` or the soundboard's **➕ Add a sound** button.", ephemeral=True)
             return
         lines = [f"• {s.name} ({s.duration:.1f} s, played {s.plays}×)" for s in items]
         text = f"**{len(items)} sounds**\n" + "\n".join(lines)
@@ -87,10 +88,10 @@ def add_commands(bot: Polly) -> None:
         if sound is None:
             return
         old = sound.name
-        new_name = await bot.rename_sound(interaction, sound, new_name)
-        if new_name is None:
+        renamed = await bot.rename_sound(interaction, sound, new_name)
+        if renamed is None:
             return
-        await interaction.response.send_message(f"Renamed **{old}** to **{new_name}**.", ephemeral=True)
+        await interaction.response.send_message(f"Renamed **{old}** to **{renamed}**.", ephemeral=True)
         await bot.refresh_panels(interaction.guild)  # type: ignore[arg-type]
 
     @tree.command(description="Delete a sound (the person who added it, or someone who can manage the server)")
@@ -163,7 +164,8 @@ def add_commands(bot: Polly) -> None:
     @tree.command(description="Should saying “Polly, clip that” in voice make a clip?")
     @app_commands.guild_only()
     @app_commands.choices(setting=[app_commands.Choice(name="On: saying “clip that” makes a clip", value="on"),
-                                   app_commands.Choice(name="Off: only the 🎬 Clip that button and /clip", value="off")])
+                                   app_commands.Choice(name="Off: only the 🎬 Clip that button and /clip",
+                                                       value="off")])
     async def voiceclip(interaction: discord.Interaction, setting: app_commands.Choice[str]):
         lib.set_voice_trigger(interaction.guild_id or 0, setting.value == "on")
         activity.record(interaction, f"/voiceclip {setting.value}")

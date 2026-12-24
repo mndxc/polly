@@ -127,7 +127,7 @@ class Trimming(PollyBase):
             with tempfile.TemporaryDirectory() as tmp:
                 preview = Path(tmp) / f"{sound.name}.mp3"
                 try:
-                    duration, whole = await self._apply_trim(sound, *new, preview)
+                    duration, whole = await self._apply_trim(sound, new[0], new[1], preview)
                     files, view = await self.clip_post_parts(interaction.guild, sound, preview, new)
                 except audio.AudioError:
                     await refuse(interaction, action, f"That would leave almost nothing of **{sound.name}**.")

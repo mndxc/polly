@@ -2,3 +2,6 @@
 -r requirements.txt
 pytest>=8
 pytest-asyncio>=0.24
+# Finds mistakes and untidy code (ruff check .), and values used as the wrong type (mypy)
+ruff==0.17.8
+mypy==2.5.0

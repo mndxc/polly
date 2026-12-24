@@ -43,7 +43,7 @@ class Presence(PollyBase):
         """Leave a channel everyone has left; with auto-join on, join (or move to) where people are."""
         lock = self._join_locks.setdefault(guild.id, asyncio.Lock())
         async with lock:  # several people joining at once must not start several joins
-            vc = guild.voice_client
+            vc = player.voice_client(guild)
             if vc is not None and player.only_bots_left(vc.channel):
                 log.info("Everyone left %s; leaving too", vc.channel)
                 activity.polly(guild, f"left #{vc.channel} because everyone else left")
@@ -80,7 +80,7 @@ class Presence(PollyBase):
 
     async def check_voice(self, guild: discord.Guild, stuck: dict[int, int]) -> None:
         """One look at one server for keep_in_voice."""
-        vc = guild.voice_client
+        vc = player.voice_client(guild)
         if vc is not None and not vc.is_connected():
             stuck[guild.id] = stuck.get(guild.id, 0) + 1
             if stuck[guild.id] < VOICE_STUCK_CHECKS:
@@ -88,7 +88,7 @@ class Presence(PollyBase):
             log.info("Voice in %s has been reconnecting for too long; joining afresh", guild.name)
             await vc.disconnect(force=True)
         stuck.pop(guild.id, None)
-        vc = guild.voice_client
+        vc = player.voice_client(guild)
         if vc is not None and vc.is_connected():
             if self.start_listening(vc):
                 log.info("Listening again in %s after its voice connection came back", vc.channel)

@@ -7,8 +7,18 @@ Polly is one Python program. It connects to Discord with [discord.py](https://gi
 | File | Job |
 |---|---|
 | `polly/__main__.py` | Starts Polly: settings, logs, data folder |
-| `polly/bot.py` | The Discord side: slash commands, button presses, joining voice, making and posting clips |
+| `polly/bot.py` | Polly itself: starting, stopping, and joining the parts below into one Discord bot |
+| `polly/base.py` | What those parts share: Polly's memory while running, and posting news |
+| `polly/presence.py` | Being in the right voice channel, and listening |
+| `polly/soundboard.py` | The channel of buttons: posting it, updating it, keeping it tidy |
+| `polly/clipping.py` | Making clips, from the button or from "clip that" |
+| `polly/trimming.py` | A clip's post, and its trim controls |
+| `polly/sounds.py` | Playing, adding, renaming and deleting sounds |
+| `polly/commands.py` | The slash commands. Each hands over to a part above |
 | `polly/panel.py` | The buttons, menus and forms, and the soundboard's text |
+| `polly/captions.py` | The text on a clip's post |
+| `polly/clip_files.py` | A clip's sound, MP3 and picture, without anything to do with Discord |
+| `polly/channels.py`, `polly/replies.py` | Small helpers: finding text channels, and answering one person |
 | `polly/player.py` | Joins voice and plays sounds |
 | `polly/recorder.py` | The 60-second memory: receives, decrypts and mixes each person's audio |
 | `polly/trigger.py` | Runs Whisper and looks for "clip that" |
@@ -21,11 +31,13 @@ Polly is one Python program. It connects to Discord with [discord.py](https://gi
 | `tools/record_test.py` | The early test that proved Python can record encrypted calls |
 | `tests/` | Automated tests, which don't need Discord |
 
+Each part is a class, and they build on each other in one direction only: `base` → `presence`, `soundboard`, `trimming` → `clipping`, `sounds` → `bot`. A part may use what's to its left, never what's to its right.
+
 ## The two main paths
 
-**Making a clip.** `recorder` keeps each person's compressed audio. When someone pauses, or every 4 seconds if they keep talking, `trigger` checks their speech. On "clip that", or a press of the button, `bot` takes the last 15 seconds, `recorder` and `audio` turn it into one evened-out sound, `library` saves it, and `bot` posts it and updates the soundboard.
+**Making a clip.** `recorder` keeps each person's compressed audio. When someone pauses, or every 4 seconds if they keep talking, `trigger` checks their speech. On "clip that", or a press of the button, `clipping` takes the last 15 seconds, `clip_files` turns it into one evened-out sound using `recorder` and `audio`, and `library` keeps track of it. Then `clipping` posts it and `soundboard` adds its button.
 
-**Playing a sound.** A button press reaches `bot`, which finds the file through `library` and hands it to `player`. Polly acknowledges the press while the sound starts, so neither waits for the other.
+**Playing a sound.** A button press reaches `sounds`, which finds the file through `library` and hands it to `player`. Polly acknowledges the press while the sound starts, so neither waits for the other.
 
 ## Things that are easy to break
 

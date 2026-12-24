@@ -157,7 +157,7 @@ class Clipping(Presence, Soundboard, Trimming):
             if spoke:
                 last_spoke[user_id] = max(spoke)
         deadline = time.monotonic() + CAPTION_WAIT_SECONDS
-        while time.monotonic() < deadline and any(
+        while time.monotonic() < deadline and any(  # noqa: ASYNC110 (a short wait, with a deadline)
                 transcript.done_until.get(u, float("-inf")) < t for u, t in last_spoke.items()):
             await asyncio.sleep(0.2)
         names = {}

@@ -45,7 +45,8 @@ class PollyBase(discord.Client):
         self._last_clip: dict[int, tuple[float, str]] = {}  # server -> (when, clip name)
         self._transcripts: dict[int, trigger.Transcript] = {}  # by server: who said what in the last minute
         self._trackers: dict[int, trigger.SpeechTracker] = {}  # by server: whose speech is checked for "clip that"
-        self._said_clip_that: dict[tuple[int, int], float] = {}  # (server, person) -> when their last clipped "clip that" began
+        # (server, person) -> when their last clipped "clip that" began
+        self._said_clip_that: dict[tuple[int, int], float] = {}
 
     def _background(self, coro) -> None:
         task = asyncio.create_task(coro)
@@ -55,7 +56,8 @@ class PollyBase(discord.Client):
     def _background_done(self, task: asyncio.Task) -> None:
         self._tasks.discard(task)
         if not task.cancelled() and task.exception() is not None:  # otherwise it would vanish without a trace
-            log.error("Background task %s failed", task.get_coro().__qualname__, exc_info=task.exception())
+            name = getattr(task.get_coro(), "__qualname__", task.get_name())
+            log.error("Background task %s failed", name, exc_info=task.exception())
 
     def updates_channel(self, guild: discord.Guild, voice_channel=None):
         """Where Polly posts its news (new clips, new sounds, "I'm listening"): the #clips text channel,

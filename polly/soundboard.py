@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 
 import discord
@@ -57,10 +58,8 @@ class Soundboard(PollyBase):
             for old in self.library.panels(guild.id):
                 if old.channel_id == channel.id:  # type: ignore[attr-defined]
                     self.library.remove_panel(old.message_id)
-                    try:
+                    with contextlib.suppress(discord.HTTPException):
                         await channel.get_partial_message(old.message_id).delete()  # type: ignore[attr-defined]
-                    except discord.HTTPException:
-                        pass
             start = await channel.send(panel.start_text(tidy), view=panel.StartView())
             self.library.add_panel(guild.id, channel.id, start.id, panel.CONTROLS_PAGE)  # type: ignore[attr-defined]
             sound_pages = panel.pages(self.library.sounds(guild.id))
@@ -87,10 +86,8 @@ class Soundboard(PollyBase):
             self.library.add_panel(guild_id, channel.id, message.id, page)
         for extra in existing[len(sound_pages):]:  # fewer pages than before
             self.library.remove_panel(extra.message_id)
-            try:
+            with contextlib.suppress(discord.NotFound):
                 await channel.get_partial_message(extra.message_id).delete()
-            except discord.NotFound:
-                pass
 
     # --- keeping the channel tidy ---
 

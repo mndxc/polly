@@ -12,7 +12,8 @@ restarts, because each button's ID says what it does.
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any
 
 import discord
 
@@ -63,6 +64,12 @@ def parse_button_id(custom_id: str) -> int | None:
     return int(match["sound_id"]) if match else None
 
 
+def picked(interaction: discord.Interaction) -> list[str]:
+    """What was chosen in a menu."""
+    data: Mapping[str, Any] = interaction.data or {}
+    return data.get("values") or ["0"]
+
+
 class PlayButton(discord.ui.DynamicItem[discord.ui.Button], template=BUTTON_ID_PATTERN):
     def __init__(self, sound_id: int, label: str = "?"):
         super().__init__(
@@ -73,8 +80,8 @@ class PlayButton(discord.ui.DynamicItem[discord.ui.Button], template=BUTTON_ID_P
         self.sound_id = sound_id
 
     @classmethod
-    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Button, match: re.Match[str], /):
-        return cls(int(match["sound_id"]), item.label or "?")
+    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Item, match: re.Match[str], /):
+        return cls(int(match["sound_id"]), item.label or "?")  # type: ignore[attr-defined]
 
     async def callback(self, interaction: discord.Interaction) -> None:
         await interaction.client.play_button_pressed(interaction, self.sound_id)  # type: ignore[attr-defined]
@@ -101,7 +108,7 @@ class TrimButton(discord.ui.DynamicItem[discord.ui.Button], template=TRIM_ID_PAT
         self.sound_id, self.edge, self.step = sound_id, edge, step
 
     @classmethod
-    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Button, match: re.Match[str], /):
+    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Item, match: re.Match[str], /):
         return cls(int(match["sound_id"]), match["edge"], int(match["step"]))
 
     async def callback(self, interaction: discord.Interaction) -> None:
@@ -141,11 +148,11 @@ class TrimAtMenu(discord.ui.DynamicItem[discord.ui.Select], template=TRIM_AT_ID_
         self.sound_id, self.edge = sound_id, edge
 
     @classmethod
-    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Select, match: re.Match[str], /):
+    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Item, match: re.Match[str], /):
         return cls(int(match["sound_id"]), match["edge"])
 
     async def callback(self, interaction: discord.Interaction) -> None:
-        values = (interaction.data or {}).get("values") or ["0"]
+        values = picked(interaction)
         await interaction.client.trim_menu_chosen(  # type: ignore[attr-defined]
             interaction, self.sound_id, self.edge, float(values[0]))
 
@@ -161,7 +168,7 @@ class RenameButton(discord.ui.DynamicItem[discord.ui.Button], template=RENAME_ID
         self.sound_id = sound_id
 
     @classmethod
-    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Button, match: re.Match[str], /):
+    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Item, match: re.Match[str], /):
         return cls(int(match["sound_id"]))
 
     async def callback(self, interaction: discord.Interaction) -> None:
@@ -179,7 +186,7 @@ class BoardRenameButton(discord.ui.DynamicItem[discord.ui.Button], template=BOAR
         self.sound_id = sound_id
 
     @classmethod
-    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Button, match: re.Match[str], /):
+    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Item, match: re.Match[str], /):
         return cls(int(match["sound_id"]))
 
     async def callback(self, interaction: discord.Interaction) -> None:
@@ -196,12 +203,13 @@ class DeleteButton(discord.ui.DynamicItem[discord.ui.Button], template=DELETE_ID
     def __init__(self, sound_id: int, step: str = "ask", row: int | None = None):
         label, style = self.LABELS[step]
         super().__init__(
-            discord.ui.Button(label=label, style=style, custom_id=DELETE_ID.format(sound_id=sound_id, step=step), row=row)
+            discord.ui.Button(label=label, style=style, row=row,
+                              custom_id=DELETE_ID.format(sound_id=sound_id, step=step))
         )
         self.sound_id, self.step = sound_id, step
 
     @classmethod
-    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Button, match: re.Match[str], /):
+    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Item, match: re.Match[str], /):
         return cls(int(match["sound_id"]), match["step"])
 
     async def callback(self, interaction: discord.Interaction) -> None:
@@ -227,14 +235,15 @@ class PickMenu(discord.ui.DynamicItem[discord.ui.Select], template=PICK_ID_PATTE
             placeholder = f"Pick a sound: {first}–{last}" if first != last else f"Pick a sound: {first}"
         else:
             placeholder = "Pick a sound"
-        super().__init__(discord.ui.Select(custom_id=PICK_ID.format(page=page), placeholder=placeholder, options=options))
+        super().__init__(
+            discord.ui.Select(custom_id=PICK_ID.format(page=page), placeholder=placeholder, options=options))
 
     @classmethod
-    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Select, match: re.Match[str], /):
+    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Item, match: re.Match[str], /):
         return cls(int(match["page"]))
 
     async def callback(self, interaction: discord.Interaction) -> None:
-        values = (interaction.data or {}).get("values") or ["0"]
+        values = picked(interaction)
         await interaction.client.sound_picked(interaction, int(values[0]))  # type: ignore[attr-defined]
 
 
@@ -269,7 +278,7 @@ class RenameForm(discord.ui.Modal, title="Rename this sound"):
         super().__init__()
         self.sound_id = sound_id
         self.from_post = from_post
-        self.new_name = discord.ui.TextInput(label="Button name", default=current[:MAX_NAME_LENGTH],
+        self.new_name: discord.ui.TextInput = discord.ui.TextInput(label="Button name", default=current[:MAX_NAME_LENGTH],
                                              max_length=MAX_NAME_LENGTH, placeholder="e.g. bruh")
         self.add_item(self.new_name)
 
@@ -286,7 +295,8 @@ def seconds_label(x: float) -> str:
 
 
 def clip_buttons(sound_id: int, whole: float, cuts: tuple[float, float] = (0.0, 0.0)) -> discord.ui.View:
-    """The controls under a clip's post: "Starts at" and "Ends at" menus, ¼ s nudges, undo, play in voice, rename, delete."""
+    """The controls under a clip's post: "Starts at" and "Ends at" menus, ¼ s nudges, undo,
+    play in voice, rename, delete."""
     view = discord.ui.View(timeout=None)
     view.add_item(TrimAtMenu(sound_id, "start", whole, cuts[0]))
     view.add_item(TrimAtMenu(sound_id, "end", whole, whole - cuts[1]))
@@ -407,12 +417,12 @@ class StartView(discord.ui.View):
 class AddSoundForm(discord.ui.Modal, title="Add a sound"):
     """The pop-up form behind ➕ Add a sound: pick a file, give it a name."""
 
-    file = discord.ui.Label(
+    file: discord.ui.Label = discord.ui.Label(
         text="Sound file",
         description="mp3, wav, m4a, ogg… up to 60 seconds",
         component=discord.ui.FileUpload(custom_id="polly:add:file", min_values=1, max_values=1),
     )
-    name = discord.ui.Label(
+    name: discord.ui.Label = discord.ui.Label(
         text="Button name (optional)",
         description="Leave empty to use the file's name",
         component=discord.ui.TextInput(custom_id="polly:add:name", required=False, max_length=32,

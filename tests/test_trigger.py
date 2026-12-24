@@ -1,10 +1,20 @@
 """Hearing "clip that": finding the phrase, and deciding when someone's speech is ready to check."""
 
+import itertools
+
 import numpy as np
 
 from polly.recorder import FRAME_SAMPLES, OPUS_SILENCE, Packet, VoiceBuffer
-from polly.trigger import (LONGEST_WINDOW, OVERLAP, PAUSE_SECONDS, SpeechTracker, Word, find_phrase,
-                           find_trigger, for_whisper)
+from polly.trigger import (
+    LONGEST_WINDOW,
+    OVERLAP,
+    PAUSE_SECONDS,
+    SpeechTracker,
+    Word,
+    find_phrase,
+    find_trigger,
+    for_whisper,
+)
 
 
 def words(text: str) -> list[Word]:
@@ -56,7 +66,7 @@ def test_someone_who_never_stops_is_checked_as_they_go():
         heard = {1: [[p for p in stream if p.arrival <= tick]]}
         windows += tracker.due(heard, now=tick)
     assert len(windows) >= 4
-    for a, b in zip(windows, windows[1:]):
+    for a, b in itertools.pairwise(windows):
         assert b.start < a.end  # each check overlaps the last, so a phrase cut in half is still heard
         assert a.end - b.start <= OVERLAP + 1
     assert all(w.end - w.start <= LONGEST_WINDOW + 1 for w in windows)
