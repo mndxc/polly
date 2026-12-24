@@ -42,7 +42,7 @@ def test_picture_has_a_row_per_person(tmp_path):
     audio.write_wav(wav, np.zeros((3 * RATE, 2), np.float32))
     voices = (picture.STEP, [(10, [0.1] * 60), (11, [0.0] * 30 + [0.3] * 30)])
     image = tmp_path / "clip.png"
-    whole = draw_clip_picture(image, "clip 1", wav, voices, {10: "megoliath"}, (0.5, 1.0))
+    whole = draw_clip_picture(image, "clip 1", wav, voices, {10: "alex"}, (0.5, 1.0))
     assert whole == 3.0
     one_row = tmp_path / "upload.png"
     draw_clip_picture(one_row, "air horn", wav, None, {}, (0.0, 0.0))

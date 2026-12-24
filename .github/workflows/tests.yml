@@ -2,24 +2,34 @@ name: Tests
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
   contents: read
 
+# A newer push to the same pull request replaces the run before it
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
-    # Polly is developed on macOS and Windows and will run on Linux, so test on all three.
+    # Polly is developed on macOS and should also work on Windows and Linux, so test on all three.
+    # The "protect main" rule asks for these jobs by name: change both together.
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
       - name: Install packages
         run: python -m pip install -r requirements-dev.txt
       - name: Run tests

@@ -1,0 +1,21 @@
+# Changelog
+
+What changed for the people using Polly. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+Everything so far. This becomes 0.1.0, the first release.
+
+### Added
+- **Soundboard:** a button for every sound in `#soundboard`, which Polly sets up and keeps tidy by itself.
+- **Clips:** say "clip that" or press **Clip that** to save the last 15 seconds of the call.
+- **Clip posts** in `#clips` with the audio, who said what, a picture of who talked when, and controls to trim, rename and delete.
+- **Uploads** of common sound formats up to 60 seconds, all evened out to about the same volume.
+- **Edit sounds** on the soundboard, to rename or delete any sound.
+- **Joining by itself** when people are in voice, and coming back after a dropped connection.
+- **`/privacy`** to leave your voice out of clips.
+
+### Changed
+- Sounds start sooner after a button press: Polly no longer waits for Discord to confirm the press, and skips quiet at the start.
+
+[Unreleased]: https://github.com/mndxc/polly/commits/main

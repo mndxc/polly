@@ -8,7 +8,7 @@ mixed into one sound.
 
 Why not use the voice add-on's own decoder? It doesn't decrypt Discord's
 end-to-end encryption (DAVE), it leaves filler bytes on some packets, and it
-throws away packets that arrive a little late (see docs/status.md). Keeping
+throws away packets that arrive a little late (see docs/archive/status-2026-12.md). Keeping
 the raw packets and sorting them only when clipping avoids all three.
 """
 

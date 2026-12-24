@@ -2,8 +2,8 @@
 
 Kept separate from the technical log so it reads as a plain history, e.g.
 
-    2026-12-11 18:40:02 Polly Lab | megoliath (238197562887110658) | rename "glass" → "glass 2"
-    2026-12-11 18:40:09 Polly Lab | megoliath (238197562887110658) | play "glass 2" (button) REFUSED: not in voice
+    2026-12-11 18:40:02 Polly Lab | alex (123456789012345678) | rename "glass" → "glass 2"
+    2026-12-11 18:40:09 Polly Lab | alex (123456789012345678) | play "glass 2" (button) REFUSED: not in voice
 
 It goes to the console and, from __main__, to data/activity.log.
 """
