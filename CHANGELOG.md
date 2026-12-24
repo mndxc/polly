@@ -7,7 +7,11 @@ What changed for the people using Polly. The format follows [Keep a Changelog](h
 ### Added
 - **A profile picture:** a parrot wearing headphones.
 
+### Fixed
+- **A quick "clip that" on its own is no longer ignored.** The check that filters out coughs and laughs was too strict.
+
 ### Changed
+- **Soundboard buttons stay where they are:** oldest first, with new ones at the end. Renaming a sound no longer moves its button. **Edit sounds** is still A to Z.
 - **New clips are named after the last thing said in them**, instead of *clip 7*. Clips with nothing usable in them still get a number.
 - **Starts at** and **Ends at** only list times that make sense: ends after where the clip starts, and starts before where it ends. Times get closer together when there's less of a long clip to choose from.
 - **`/clip` saves the last 60 seconds** unless you ask for fewer. Saying "clip that" and the button still save 15.

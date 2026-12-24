@@ -22,6 +22,7 @@ from polly.trigger import Spoken, Transcript
     (["He said *what* to @everyone?"], "He said what to everyone?"),
     (["Nooooooo way!"], "Nooo way!"),
     (["Who did it?", "Ohhhhhhhh", "It is..."], "Who did it?"),
+    (["Nobody move.", "Hahahaha!", "It's", "Laughs", "Bwahaha"], "Nobody move"),
     (["Yeah.", "Hm.", "24"], None),
     ([], None),
 ])

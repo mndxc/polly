@@ -4,6 +4,15 @@ The maintainer's working notes, newest first: what was done, what's unproven, an
 
 Add an entry at the end of each work session. When this page gets long, move the oldest entries to `archive/`: [2026-12-11 and 12](archive/status-2026-12.md).
 
+## 2026-12-24: Ignored "clip that"s, and buttons that stay put (owner)
+**Done**
+- **A quick "clip that" was often thrown away.** Short ones are checked twice, the second time without Whisper's hint, and that had to be exactly "clip that". In a test with nine computer voices it threw away 19 of 35 real ones, mostly heard as "click that" or "clear that". Now "cl… that" or "gl… that" counts the second time (`nearly_trigger`).
+- **Soundboard buttons stay in the order they were added**, new ones last. They used to be A to Z, so renaming a clip moved its button and new clips landed in the middle. Edit sounds is still A to Z.
+- **Clip names** skip laughter ("Hahahaha!", "Laughs") and "It's".
+
+**Next**
+- Watch for false clips. Fifty short pieces of real calls made none in a test, but the sounds Polly ignored in real calls aren't kept, so they couldn't be retried. `polly.log` says "only nearly heard" when the looser check let one through.
+
 ## 2026-12-24: A profile picture (owner)
 **Done**
 - **Polly has a profile picture**, a teal parrot wearing headphones, picked from four drawings. It's set on the real bot. The files are `docs/images/polly.svg` (round, for the README) and `polly.png` (square, for Discord).

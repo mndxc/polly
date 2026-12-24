@@ -285,8 +285,10 @@ def check_window(whisper: trigger.Transcriber, window: trigger.Window) -> tuple[
     if trigger.find_trigger(words) and window.end - window.start < trigger.RECHECK_SHORTER_THAN:
         # Whisper's hint can make it hear "clip that" in a short unclear sound: check again without the hint
         plain = whisper.transcribe(samples, hint=False)
-        if not trigger.find_trigger(plain):
+        if not trigger.nearly_trigger(plain):
             log.info("Ignored a \"clip that\" from %s that wasn't there (%.1f s of sound; heard again "
                      "without the hint, it isn't)", window.user_id, window.end - window.start)
             words = plain  # and the captions get what was really said
+        elif not trigger.find_trigger(plain):  # so a false clip can be traced to the looser check
+            log.info("The next \"clip that\" from %s was only nearly heard the second time", window.user_id)
     return words, time.perf_counter() - started

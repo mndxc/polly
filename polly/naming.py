@@ -12,12 +12,14 @@ from .library import MAX_NAME_LENGTH
 # Said alone, these say nothing about the clip, so the sentence before is used instead
 FILLERS = {
     "a", "ah", "aha", "all", "alright", "and", "but", "cool", "er", "erm", "god", "good", "great", "haha", "hah",
-    "hey", "hm", "hmm", "huh", "i", "is", "it", "just", "like", "man", "me", "mhm", "mm", "mmm", "nah", "nice", "no",
-    "nope", "of", "oh", "ok", "okay", "on", "one", "right", "see", "so", "sure", "thank", "thanks", "that", "the",
-    "then", "there", "this", "to", "true", "uh", "uhhuh", "um", "was", "we", "well", "wait", "what", "whoa", "wow",
-    "yay", "yea", "yeah", "yep", "yes", "you", "your",
+    "hey", "hm", "hmm", "huh", "i", "is", "it", "its", "just", "like", "man", "me", "mhm", "mm", "mmm", "nah",
+    "nice", "no", "nope", "of", "oh", "ok", "okay", "on", "one", "right", "see", "so", "sure", "thank", "thanks",
+    "that", "thats", "the", "then", "there", "this", "to", "true", "uh", "uhhuh", "um", "was", "we", "well", "wait",
+    "what", "whoa", "wow", "yay", "yea", "yeah", "yep", "yes", "you", "your",
 }
 STRETCHED = re.compile(r"([^\W\d_])\1{2,}", re.IGNORECASE)  # "Ohhhhhh"
+# "hahaha", or Whisper noting "(laughs)"
+LAUGHTER = re.compile(r"[abmuw]*(?:h+[aeo]+)+h*|laugh(?:s|ing|ter)?")
 SHORTEST = 3  # letters
 
 CLIP_THAT = re.compile(
@@ -31,7 +33,7 @@ def name_from_words(sentences: list[str]) -> str | None:
         name = _tidy(sentence)
         words = re.findall(r"[^\W\d_]+", name.lower().replace("'", "").replace("’", ""))
         plain = [STRETCHED.sub(r"\1", w) for w in words]  # "ohhh" is as much a filler as "oh"
-        if sum(map(len, plain)) >= SHORTEST and not all(w in FILLERS for w in plain):
+        if sum(map(len, plain)) >= SHORTEST and not all(w in FILLERS or LAUGHTER.fullmatch(w) for w in plain):
             return name
     return None
 

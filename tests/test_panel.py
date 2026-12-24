@@ -30,16 +30,17 @@ async def test_built_panel_fits_discord_limits():
     assert "Add a sound" in text
 
 
-def test_pages_are_sorted_a_to_z():
-    names = ["zebra", "Apple", "mango"]
-    board = [Sound(i, 1, n, 1.0, 10, 0) for i, n in enumerate(names)]
-    assert [s.name for s in panel.pages(board)[0]] == ["Apple", "mango", "zebra"]
+async def test_buttons_stay_where_they_are():
+    board = [Sound(i, 1, n, 1.0, 10, 0) for i, n in enumerate(["zebra", "Apple", "mango"], start=1)]
+    _, view = panel.build(panel.pages(board)[0], 0, 1)
+    assert [b.item.label for b in view.children] == ["zebra", "Apple", "mango"]  # the order they were added
+    _, view = panel.pick_list(board)  # but a list to look a name up in is A to Z
+    assert [o.label for o in view.children[0].item.options] == ["Apple", "mango", "zebra"]
 
 
-async def test_page_titles_show_letters():
-    board = [Sound(i, 1, n, 1.0, 10, 0) for i, n in enumerate(["air horn", "bruh", "cow"])]
-    text, _ = panel.build(board, 0, 2)
-    assert "A–C" in text and "page 1 of 2" in text
+async def test_page_titles_show_the_page():
+    text, _ = panel.build(sounds(3), 0, 2)
+    assert "page 1 of 2" in text
 
 
 async def test_start_buttons_keep_fixed_ids():

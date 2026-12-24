@@ -56,7 +56,7 @@ Only the person who added a sound (or whoever said “clip that”), or someone 
 4. Press **Submit**.
 5. Wait a few seconds. Polly says "added", and a new button appears on the soundboard.
 
-Buttons are in A to Z order.
+Buttons stay where they are: new ones go at the end, and renaming one doesn't move it. Looking for a name? **✏️ Edit sounds** lists them A to Z.
 
 ---
 

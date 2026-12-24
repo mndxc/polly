@@ -1,9 +1,12 @@
 """Hearing "clip that": finding the phrase, and deciding when someone's speech is ready to check."""
 
 import itertools
+from types import SimpleNamespace
 
 import numpy as np
+import pytest
 
+from polly import clipping
 from polly.recorder import FRAME_SAMPLES, OPUS_SILENCE, Packet, VoiceBuffer
 from polly.trigger import (
     LONGEST_WINDOW,
@@ -176,3 +179,14 @@ def test_captions_leave_out_the_speakers_clip_that_but_not_others():
     t.add(window(1, 10.0, 12.0), words("so funny clip that"))  # "clip" at 10.6
     t.add(window(2, 10.0, 12.0), words("ha ha ha ha"))  # talking over it
     assert t.lines(0, 20, cut=(1, 10.6)) == [(1, "so funny"), (2, "ha ha ha ha")]
+
+
+@pytest.mark.parametrize("second_listen, kept", [
+    ("clip that", True), ("Click that.", True), ("Clear that!", True), ("Glib that", True),
+    ("Mm.", False), ("Get that.", False), ("Thank you.", False), ("Click", False), ("", False)])
+def test_a_short_clip_that_only_needs_to_be_nearly_heard_twice(monkeypatch, second_listen, kept):
+    monkeypatch.setattr(clipping.recorder, "render", lambda *_: np.zeros((48000, 2), np.float32))
+    heard = {True: words("clip that"), False: words(second_listen)}
+    whisper = SimpleNamespace(transcribe=lambda _, hint=True: heard[hint])
+    found, _ = clipping.check_window(whisper, window(1, 0.0, 0.9))
+    assert bool(find_trigger(found)) == kept
