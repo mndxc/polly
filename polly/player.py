@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import threading
 import wave
 from pathlib import Path
 from typing import cast
@@ -24,9 +25,13 @@ def audible_from(data: bytes) -> int:
     """Where to start playing 48 kHz stereo 16-bit audio so it's heard at once: a position in bytes.
     0 if there's nothing to skip, or if the whole sound is that quiet."""
     samples = np.frombuffer(data, np.int16).reshape(-1, 2)
-    loud = ((samples > QUIET) | (samples < -QUIET)).any(axis=1)
-    first = int(loud.argmax()) if loud.any() else 0
-    return max(0, first - int(KEEP_BEFORE * 48000)) * 4  # 4 bytes: two channels of 16 bits
+    for start in range(0, len(samples), 48000):  # a second at a time: most sounds start in the first one
+        second = samples[start : start + 48000]
+        loud = ((second > QUIET) | (second < -QUIET)).any(axis=1)
+        if loud.any():
+            first = start + int(loud.argmax())
+            return max(0, first - int(KEEP_BEFORE * 48000)) * 4  # 4 bytes: two channels of 16 bits
+    return 0
 
 
 class WavSource(discord.AudioSource):
@@ -43,11 +48,23 @@ class WavSource(discord.AudioSource):
         with wave.open(str(path), "rb") as w:
             self._data = w.readframes(w.getnframes())
         self._pos = audible_from(self._data)
+        self._ended = False
+        self._lock = threading.Lock()  # discord.py reads from its own thread
+
+    def switch_to(self, other: WavSource) -> bool:
+        """Carry on with another sound from its start. False if this one has already ended."""
+        with self._lock:
+            if self._ended:
+                return False
+            self._data, self._pos = other._data, other._pos
+            return True
 
     def read(self) -> bytes:
         size = discord.opus.Encoder.FRAME_SIZE
-        data = self._data[self._pos : self._pos + size]
-        self._pos += size
+        with self._lock:
+            data = self._data[self._pos : self._pos + size]
+            self._pos += size
+            self._ended = not data
         if not data:
             return b""
         if len(data) < size:  # pad the last frame
@@ -141,10 +158,17 @@ def _played(error: Exception | None) -> None:
 
 
 def play(vc: discord.VoiceClient, path: Path) -> None:
-    """Play a sound into the call. A new sound cuts off the one that's playing, like a soundboard."""
+    """Play a sound into the call. A new sound cuts off the one that's playing, like a soundboard.
+
+    It takes over the stream that's already going: stopping that one first makes discord.py send
+    0.1 s of silence, which everyone would hear before the new sound."""
+    sound = WavSource(path)
     if vc.is_playing():
+        playing = vc.source
+        if isinstance(playing, WavSource) and playing.switch_to(sound):
+            return
         stop_playing(vc)
-    vc.play(WavSource(path), after=_played)
+    vc.play(sound, after=_played)
 
 
 def stop_playing(vc: discord.VoiceClient) -> None:

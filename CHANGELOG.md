@@ -23,6 +23,7 @@ What changed for the people using Polly. The format follows [Keep a Changelog](h
 - **A quick "clip that" on its own is no longer ignored.** The check that filters out coughs and laughs was too strict.
 
 ### Changed
+- **Pressing a sound again restarts it at once**, without the 0.1 seconds of silence there used to be. Long sounds also start a little sooner.
 - **A soundboard holds up to 500 sounds**, and Polly stops saving when its computer has less than 2 GB of disk space left.
 - **The "Polly is listening" notices no longer pile up in #clips.** There's one while Polly is in a call, posted without a notification, and none when it isn't.
 - **Deleting a clip removes its post from #clips**, instead of leaving a "was deleted by" message behind.
