@@ -55,10 +55,17 @@ def add_commands(bot: Polly) -> None:
 
     @tree.command(name="panel", description="Post the soundboard in this channel (replaces an older one here)")
     @app_commands.guild_only()
+    @app_commands.default_permissions(manage_guild=True)
     @app_commands.describe(keep_clean="Remove anything else posted below the soundboard after a minute (default: yes). "
                                       "Say no if people chat in this channel.")
     async def post_panel(interaction: discord.Interaction, keep_clean: bool = True):
         assert interaction.guild is not None and interaction.channel is not None
+        # Checked here too: a server's settings can give the command to more people
+        if not interaction.permissions.manage_guild:
+            await refuse(interaction, f"/panel in #{interaction.channel}",
+                         "Only someone who can manage the server can do that, because Polly then removes other "
+                         "messages from the channel.")
+            return
         activity.record(interaction, f"/panel in #{interaction.channel}" + (" (kept clean)" if keep_clean else ""))
         tidy_note = (" This channel is now kept clean: anything posted below the soundboard disappears after a "
                      "minute (older messages are left alone). Polly needs the **Manage Messages** permission here "
@@ -141,6 +148,8 @@ def add_commands(bot: Polly) -> None:
         lib.set_left_out(guild_id, interaction.user.id, leave_out)
         if guild_id in bot.buffers:
             bot.buffers[guild_id].leave_out(lib.left_out(guild_id))
+        if leave_out and guild_id in bot._transcripts:
+            bot._transcripts[guild_id].forget_person(interaction.user.id)
         activity.record(interaction, f"/privacy: {clips.name}")
         await interaction.response.send_message(
             "🔇 Done: your voice is left out of clips from now on, and what Polly heard from you is forgotten."

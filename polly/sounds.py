@@ -11,7 +11,7 @@ import discord
 
 from . import activity, audio, panel, player
 from .clip_files import mp3_path
-from .library import InvalidName, Sound
+from .library import InvalidName, LibraryFull, Sound
 from .presence import Presence
 from .replies import acknowledge, is_private, refuse, say
 from .soundboard import Soundboard
@@ -41,7 +41,8 @@ class Sounds(Presence, Soundboard, Trimming):
         acknowledging = asyncio.create_task(acknowledge(interaction))
         try:
             try:
-                vc = await player.play(interaction.user, path)
+                vc = await self.bring_to(interaction.user)
+                player.play(vc, path)
                 took = activity.seconds_since(interaction)
             finally:  # the messages below need to know whether it's been acknowledged
                 (problem,) = await asyncio.gather(acknowledging, return_exceptions=True)
@@ -81,10 +82,14 @@ class Sounds(Presence, Soundboard, Trimming):
             await refuse(interaction, action, "That file is too big. It can be 25 MB at most.")
             return
         try:
+            lib.check_room(interaction.guild.id)
             sound = lib.reserve(interaction.guild.id, name or Path(file.filename).stem.replace("_", " "),
                                 interaction.user.id)
         except InvalidName as e:
             await refuse(interaction, action, f"{e} Try again with a different name.")
+            return
+        except LibraryFull as e:
+            await refuse(interaction, action, str(e))
             return
         try:
             await interaction.response.defer(ephemeral=True, thinking=True)  # private: keeps the soundboard tidy
@@ -92,12 +97,13 @@ class Sounds(Presence, Soundboard, Trimming):
             lib.delete(interaction.guild.id, sound.id)  # don't leave a half-made sound blocking its name
             raise
         try:
-            with tempfile.TemporaryDirectory() as tmp:
-                source = Path(tmp) / f"upload{Path(file.filename).suffix}"
-                await file.save(source)
-                prepared = await asyncio.to_thread(
-                    audio.prepare, source, lib.sound_path(interaction.guild.id, sound.id)
-                )
+            async with self._heavy_work:
+                with tempfile.TemporaryDirectory() as tmp:
+                    source = Path(tmp) / f"upload{Path(file.filename).suffix}"
+                    await file.save(source)
+                    prepared = await asyncio.to_thread(
+                        audio.prepare, source, lib.sound_path(interaction.guild.id, sound.id)
+                    )
         except audio.AudioError as e:
             lib.delete(interaction.guild.id, sound.id)
             activity.refused(interaction, action, str(e))
@@ -187,7 +193,7 @@ class Sounds(Presence, Soundboard, Trimming):
             with tempfile.TemporaryDirectory() as tmp:
                 preview = mp3_path(Path(tmp), renamed)
                 try:
-                    async with self.trim_lock(sound_id):
+                    async with self.trim_lock(sound_id), self._heavy_work:
                         path = self.library.sound_path(sound.guild_id, sound_id)
                         samples = await asyncio.to_thread(audio.decode, path)
                         await asyncio.to_thread(audio.write_mp3, preview, samples)
@@ -254,7 +260,9 @@ class Sounds(Presence, Soundboard, Trimming):
         """Delete a sound (the person may), then update the soundboard and remove its post in #clips."""
         guild = interaction.guild
         posts = await self.clip_posts(guild, sound.id) if guild else []  # find them while the sound still exists
-        self.library.delete(sound.guild_id, sound.id)
+        async with self.trim_lock(sound.id):  # a trim in progress would put the files back
+            self.library.delete(sound.guild_id, sound.id)
+        self._trim_locks.pop(sound.id, None)
         activity.record(interaction, action)
         if guild is None:
             return

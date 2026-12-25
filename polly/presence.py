@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 
 import discord
 from discord.ext import voice_recv
@@ -14,6 +15,7 @@ from .base import PollyBase
 log = logging.getLogger(__name__)
 
 VOICE_CHECK_SECONDS = 30  # how often Polly checks it's still in voice where people are (and still listening)
+FORGET_EVERY_SECONDS = 1
 VOICE_STUCK_CHECKS = 3  # a voice connection still reconnecting after this many checks is given up and joined afresh
 NOTICE_START = "🎙️ Polly is listening"  # how Polly recognizes its own notices
 LISTENING_NOTICE = (
@@ -32,7 +34,12 @@ class Presence(PollyBase):
                 buffer = self.buffers.pop(member.guild.id, None)
                 if buffer is not None:
                     buffer.stop()  # Polly left: forget what it heard
+                self._transcripts.pop(member.guild.id, None)
+                self._trackers.pop(member.guild.id, None)
                 self._background(self.update_notice(member.guild, before.channel))
+            elif before.channel is not None and before.channel != after.channel:
+                self.forget_call(member.guild)
+                self._background(self.update_notice(member.guild, after.channel))
             # Polly's own comings and goings (often discord.py reconnecting after a network blip) are left to
             # keep_in_voice: joining from here raced that reconnect, and both failed (2026-12-12)
             return
@@ -40,6 +47,35 @@ class Presence(PollyBase):
             return  # muting, deafening, streaming…: nothing to do
         self.sent_away.discard(member.guild.id)
         await self.follow_people(member.guild)
+
+    def forget_call(self, guild: discord.Guild) -> None:
+        """Polly is moving to another channel: what was said in this one mustn't be clippable there."""
+        buffer = self.buffers.get(guild.id)
+        if buffer is not None and buffer.listening_since is not None:
+            buffer.start()  # empty, and "clip that" starts over too, because listening_since changes
+        self._transcripts.pop(guild.id, None)
+        self._trackers.pop(guild.id, None)
+
+    async def forget_old(self) -> None:
+        """Keep the promise that audio and words are gone after 60 seconds, also when nobody says anything more."""
+        while not self.is_closed():
+            await asyncio.sleep(FORGET_EVERY_SECONDS)
+            try:
+                for buffer in list(self.buffers.values()):
+                    buffer.forget_old()
+                for transcript in list(self._transcripts.values()):
+                    transcript.forget_old(time.monotonic())
+            except Exception:
+                log.exception("Forgetting old audio failed")
+
+    async def bring_to(self, member: discord.Member) -> discord.VoiceClient:
+        """Be in the member's voice channel. Takes turns with follow_people: a sound pressed just as Polly was
+        joining used to break off that join and start another."""
+        vc = player.voice_client(member.guild)
+        if vc is not None and vc.is_connected() and member.voice is not None and member.voice.channel == vc.channel:
+            return vc  # there already, so the sound doesn't wait for anything
+        async with self._join_locks.setdefault(member.guild.id, asyncio.Lock()):
+            return await player.connect(member)
 
     async def follow_people(self, guild: discord.Guild) -> None:
         """Leave a channel everyone has left; with auto-join on, join (or move to) where people are."""

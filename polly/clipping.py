@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import tempfile
 import time
@@ -16,7 +17,7 @@ from discord.ext import voice_recv
 from . import activity, audio, player, recorder, trigger
 from .captions import TRIM_TIP, add_captions
 from .clip_files import clip_start, make_clip, mp3_path
-from .library import Sound
+from .library import InvalidName, LibraryFull, Sound
 from .naming import name_from_words
 from .presence import Presence
 from .replies import refuse, say
@@ -29,6 +30,8 @@ CLIP_SECONDS = 15  # what 🎬 Clip that and saying it save
 COMMAND_CLIP_SECONDS = recorder.KEEP_SECONDS  # what /clip saves unless asked for less: everything Polly remembers
 # Anyone can clip straight after someone else (clips may overlap); clips are saved one at a time, in order
 VOICE_COOLDOWN_SECONDS = 3  # one person saying "clip that, clip that!" (or one phrase heard twice) makes one clip
+RETRY_LISTENING_SECONDS = 5  # after an unexpected problem while listening for "clip that"
+RETRY_WHISPER_SECONDS = 300  # after speech recognition couldn't start
 CAPTION_WAIT_SECONDS = 6  # how long a clip's post waits for speech still being turned into text
 
 
@@ -43,7 +46,7 @@ class Clipping(Presence, Soundboard, Trimming):
             return
         await interaction.response.defer(ephemeral=True, thinking=True)  # joining can take a while
         try:
-            vc = await player.connect(interaction.user)
+            vc = await self.bring_to(interaction.user)
         except player.PlayError:
             await refuse(interaction, action, "Join a voice channel first, then try again.")
             return
@@ -71,6 +74,10 @@ class Clipping(Presence, Soundboard, Trimming):
         if not (isinstance(vc, voice_recv.VoiceRecvClient) and vc.is_connected()):
             await self.join(interaction, action)  # nothing heard yet, so nothing to clip
             return
+        if member.voice is None or member.voice.channel != vc.channel:  # or people could record calls they aren't in
+            await refuse(interaction, action, f"You can only clip a call you're in. Polly is in **{vc.channel}** right "
+                                              "now: join it there, or type `/join` to bring Polly to you.")
+            return
         if self.start_listening(vc):  # in voice but had stopped listening (e.g. after an error)
             await refuse(interaction, action, "I've only just started listening, so there's nothing to clip yet. "
                                               "Press 🎬 Clip that again after the next funny moment.")
@@ -84,15 +91,20 @@ class Clipping(Presence, Soundboard, Trimming):
         """Save the clip and post it. False if there was nothing new to clip."""
         guild, member = interaction.guild, interaction.user
         assert guild is not None
-        with tempfile.TemporaryDirectory() as tmp:
+        buffer = self.buffers.get(guild.id)
+        if buffer is None:
+            await refuse(interaction, action, "I've just left voice, so there's nothing to clip.")
+            return False
+        start, note = clip_start(end, seconds, buffer.listening_since)
+        streams = buffer.snapshot_by_user()  # now: by the time earlier clips are saved, some of it would be forgotten
+        with tempfile.TemporaryDirectory() as tmp, self.words_kept(guild, start):
             try:
                 async with self._clip_locks.setdefault(guild.id, asyncio.Lock()):  # one clip at a time, in order
-                    buffer = self.buffers.get(guild.id)
-                    if buffer is None:
-                        await refuse(interaction, action, "I've just left voice, so there's nothing to clip.")
-                        return False
-                    start, note = clip_start(end, seconds, buffer.listening_since)
-                    sound, duration, preview = await self._save_clip(guild, member, start, end, Path(tmp))
+                    sound, duration, preview = await self._save_clip(guild, member, buffer, streams, start, end,
+                                                                     Path(tmp))
+            except LibraryFull as e:
+                await refuse(interaction, action, str(e))
+                return False
             except audio.AudioError:
                 message = (f"Nobody said anything in the last {end - start:.0f} seconds{note}, "
                            "so there's nothing to clip.")
@@ -121,14 +133,27 @@ class Clipping(Presence, Soundboard, Trimming):
                                                 files=files, view=view, ephemeral=True)
         return True
 
-    async def _save_clip(self, guild: discord.Guild, member: discord.abc.User, start: float, end: float,
+    @contextlib.contextmanager
+    def words_kept(self, guild: discord.Guild, start: float):
+        """While a clip is being made, don't forget the words said from `start` on: its captions still need them."""
+        transcript = self._transcripts.get(guild.id)
+        if transcript is None:
+            yield
+            return
+        transcript.needed_from.append(start)
+        try:
+            yield
+        finally:
+            transcript.needed_from.remove(start)
+
+    async def _save_clip(self, guild: discord.Guild, member: discord.abc.User, buffer: recorder.VoiceBuffer,
+                         streams: list[tuple[int, list[recorder.Packet]]], start: float, end: float,
                          folder: Path, cut: tuple[int, float] | None = None) -> tuple[Sound, float, Path]:
-        """Save the call's audio between two moments as a new sound, plus an MP3 preview in `folder`.
+        """Save the audio in `streams` between two moments as a new sound, plus an MP3 preview in `folder`.
         `cut` (person, moment) mutes that person from then on: their "clip that".
         Raises audio.AudioError if nobody said anything then."""
         lib = self.library
-        buffer = self.buffers[guild.id]
-        streams = buffer.snapshot_by_user()
+        lib.check_room(guild.id)
         sound = lib.reserve(guild.id, lib.next_clip_name(guild.id), member.id)
         preview = mp3_path(folder, sound.name)
         try:
@@ -155,7 +180,11 @@ class Clipping(Presence, Soundboard, Trimming):
         name = name_from_words(sentences)
         if now is None or now.name != sound.name or name is None:
             return now or sound, preview
-        name = lib.rename(sound.guild_id, sound.id, lib.free_name(sound.guild_id, name))
+        try:
+            name = lib.rename(sound.guild_id, sound.id, lib.free_name(sound.guild_id, name))
+        except InvalidName as e:  # the clip is saved, so post it whatever its name
+            log.warning("Couldn't name %r after what was said in it: %s", sound.name, e)
+            return now, preview
         return replace(now, name=name), preview.rename(mp3_path(preview.parent, name))
 
     async def words_in_clip(self, guild: discord.Guild, start: float, end: float,
@@ -187,46 +216,64 @@ class Clipping(Presence, Soundboard, Trimming):
 
     async def listen_for_clip_that(self) -> None:
         """Runs as long as Polly does: checks what people say for "clip that", one stretch of speech at a time."""
+        # Whisper likes one thread
+        with ThreadPoolExecutor(max_workers=1, thread_name_prefix="whisper") as executor:
+            whisper = await self._load_whisper(executor)
+            while not self.is_closed():
+                await asyncio.sleep(0.2)
+                try:
+                    await self._check_speech(whisper, executor)
+                except Exception:  # whatever it was, "clip that" has to keep working
+                    log.exception("Listening for \"clip that\" hit a problem; carrying on")
+                    await asyncio.sleep(RETRY_LISTENING_SECONDS)
+
+    async def _load_whisper(self, executor: ThreadPoolExecutor) -> trigger.Transcriber:
+        """Load speech recognition, trying again every so often if it fails (such as no internet the first time)."""
         loop = asyncio.get_running_loop()
         whisper = trigger.Transcriber()
-        executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="whisper")  # Whisper likes one thread
-        try:
-            await loop.run_in_executor(executor, whisper.load)
-        except Exception:
-            log.exception("Couldn't start speech recognition, so saying \"clip that\" won't work "
-                          "(the 🎬 Clip that button still does)")
-            return
-        while not self.is_closed():
-            await asyncio.sleep(0.2)
-            for guild_id, buffer in list(self.buffers.items()):
-                since = buffer.listening_since
-                if since is None or not self.library.voice_trigger(guild_id):
+        while True:
+            try:
+                await loop.run_in_executor(executor, whisper.load)
+                return whisper
+            except Exception:
+                log.exception("Couldn't start speech recognition, so saying \"clip that\" won't work for now "
+                              "(the 🎬 Clip that button still does). Trying again in %d s", RETRY_WHISPER_SECONDS)
+            await asyncio.sleep(RETRY_WHISPER_SECONDS)
+
+    async def _check_speech(self, whisper: trigger.Transcriber, executor: ThreadPoolExecutor) -> None:
+        """One look at what people have said since the last one."""
+        loop = asyncio.get_running_loop()
+        for guild_id, buffer in list(self.buffers.items()):
+            since = buffer.listening_since
+            if since is None or not self.library.voice_trigger(guild_id):
+                continue
+            tracker = self._trackers.get(guild_id)
+            if tracker is None or tracker.since != since:  # Polly started listening again: start over
+                tracker = self._trackers[guild_id] = trigger.SpeechTracker(since)
+                self._transcripts[guild_id] = trigger.Transcript()
+            transcript = self._transcripts[guild_id]
+            now = time.monotonic()
+            for window in tracker.due(buffer.recent(tracker.oldest(now)), now):
+                try:
+                    words, seconds = await loop.run_in_executor(executor, check_window, whisper, window)
+                except Exception:
+                    log.exception("Speech recognition failed on %.1f s of speech", window.end - window.start)
                     continue
-                tracker = self._trackers.get(guild_id)
-                if tracker is None or tracker.since != since:  # Polly started listening again: start over
-                    tracker = self._trackers[guild_id] = trigger.SpeechTracker(since)
-                    self._transcripts[guild_id] = trigger.Transcript()
-                transcript = self._transcripts[guild_id]
-                now = time.monotonic()
-                for window in tracker.due(buffer.recent(tracker.oldest(now)), now):
-                    try:
-                        words, seconds = await loop.run_in_executor(executor, check_window, whisper, window)
-                    except Exception:
-                        log.exception("Speech recognition failed on %.1f s of speech", window.end - window.start)
-                        continue
-                    transcript.add(window, words)
-                    found = trigger.find_trigger(words)
-                    if found is None:
-                        continue
-                    said_at = window.start + found[1].end
-                    tracker.heard(window.user_id, said_at + 0.5)
-                    log.info("Heard \"clip that\" from %s (%.1f s of speech checked in %.2f s, %.1f s after they "
-                             "said it)", window.user_id, window.end - window.start, seconds,
-                             time.monotonic() - said_at)
-                    self._background(self.voice_clip(guild_id, window.user_id,
-                                                     min(said_at + trigger.AFTER_PHRASE, time.monotonic()),
-                                                     window.start + found[0].start))
-                transcript.caught_up(tracker.checked_until)
+                if buffer.listening_since != since or window.user_id in self.library.left_out(guild_id):
+                    continue  # meanwhile Polly left or moved, or they used /privacy
+                transcript.add(window, words)
+                found = trigger.find_trigger(words)
+                if found is None:
+                    continue
+                said_at = window.start + found[1].end
+                tracker.heard(window.user_id, said_at + 0.5)
+                log.info("Heard \"clip that\" from %s (%.1f s of speech checked in %.2f s, %.1f s after they "
+                         "said it)", window.user_id, window.end - window.start, seconds,
+                         time.monotonic() - said_at)
+                self._background(self.voice_clip(guild_id, window.user_id,
+                                                 min(said_at + trigger.AFTER_PHRASE, time.monotonic()),
+                                                 window.start + found[0].start))
+            transcript.caught_up(tracker.checked_until)
 
     async def voice_clip(self, guild_id: int, user_id: int, end: float, phrase_from: float) -> None:
         """Someone said "clip that" (from `phrase_from` to just before `end`): save the CLIP_SECONDS before
@@ -237,6 +284,8 @@ class Clipping(Presence, Soundboard, Trimming):
         if guild is None or buffer is None or buffer.listening_since is None or vc is None:
             log.info("Heard \"clip that\" but Polly had left voice by then, so no clip")
             return
+        start, note = clip_start(end, CLIP_SECONDS, buffer.listening_since)
+        streams = buffer.snapshot_by_user()  # now, before any of it is forgotten
         # Measured from when they said it, not when Polly finished checking: long speech is checked in
         # overlapping pieces, so one phrase can be heard twice, seconds apart
         key = (guild_id, user_id)
@@ -248,15 +297,16 @@ class Clipping(Presence, Soundboard, Trimming):
         if repeat:
             activity.polly(guild, f"{who} said “clip that” again: ignored, they just clipped")
             return
-        with tempfile.TemporaryDirectory() as tmp:
+        cut = (user_id, phrase_from)
+        with tempfile.TemporaryDirectory() as tmp, self.words_kept(guild, start):
             try:
                 async with self._clip_locks.setdefault(guild.id, asyncio.Lock()):  # one clip at a time, in order
-                    if self.buffers.get(guild_id) is not buffer:
-                        log.info("Heard \"clip that\" but Polly had left voice by then, so no clip")
-                        return
-                    start, note = clip_start(end, CLIP_SECONDS, buffer.listening_since)
-                    cut = (user_id, phrase_from)
-                    sound, duration, preview = await self._save_clip(guild, member, start, end, Path(tmp), cut)
+                    sound, duration, preview = await self._save_clip(guild, member, buffer, streams, start, end,
+                                                                     Path(tmp), cut)
+            except LibraryFull as e:
+                activity.polly(guild, f"{who} said “clip that” REFUSED: {e}")
+                await self.announce(guild, vc.channel, f"Couldn't save that clip. {e}")
+                return
             except audio.AudioError:  # nobody said anything but "clip that"
                 activity.polly(guild, f"{who} said “clip that”: ignored, nobody said anything else in the last "
                                       f"{end - start:.0f} s")

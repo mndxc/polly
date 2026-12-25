@@ -18,6 +18,12 @@ import pyloudnorm
 SAMPLE_RATE = 48000
 CHANNELS = 2
 MAX_SECONDS = 60
+# The kinds of file Polly opens, by FFmpeg's names. Only plain sound and video files: FFmpeg also reads playlists,
+# which can point at any other file on this computer.
+FILE_TYPES = ("aac,ac3,aiff,amr,asf,au,avi,caf,flac,flv,matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,mp3,mpeg,mpegts,"
+              "ogg,w64,wav")
+# Real sounds are 8,000 to 192,000. Far outside that, a tiny file can take gigabytes to convert
+SAMPLE_RATES = range(4000, 768_001)
 
 # How loud every sound ends up, in LUFS (perceived loudness; higher is louder).
 # -18 sits comfortably next to people talking on Discord.
@@ -39,7 +45,7 @@ class PreparedSound:
 def decode(path: Path) -> np.ndarray:
     """Decode any audio file into float samples of shape (n, 2) at 48 kHz."""
     try:
-        container = av.open(str(path))
+        container = av.open(str(path), options={"format_whitelist": FILE_TYPES, "protocol_whitelist": "file"})
     except (av.error.FFmpegError, OSError) as e:
         raise AudioError("That file isn't a sound file Polly can read.") from e
     with container:
@@ -50,8 +56,14 @@ def decode(path: Path) -> np.ndarray:
         chunks = []
         limit = (MAX_SECONDS + 1) * SAMPLE_RATE
         total = 0
+        seconds = 0.0
         try:
             for frame in container.decode(stream):
+                if frame.sample_rate not in SAMPLE_RATES:
+                    raise AudioError("That file has an unusual sample rate Polly can't use.")
+                seconds += frame.samples / frame.sample_rate
+                if seconds > MAX_SECONDS + 1:  # before converting it: one piece can be hours long
+                    raise AudioError(f"That sound is longer than {MAX_SECONDS} seconds.")
                 for out in resampler.resample(frame):
                     chunk = out.to_ndarray().reshape(-1, CHANNELS)
                     chunks.append(chunk)
@@ -95,11 +107,16 @@ def level(samples: np.ndarray) -> tuple[np.ndarray, float]:
 def write_wav(path: Path, samples: np.ndarray) -> None:
     pcm = (np.clip(samples, -1.0, 1.0) * 32767).astype("<i2")
     path.parent.mkdir(parents=True, exist_ok=True)
-    with wave.open(str(path), "wb") as w:
-        w.setnchannels(CHANNELS)
-        w.setsampwidth(2)
-        w.setframerate(SAMPLE_RATE)
-        w.writeframes(pcm.tobytes())
+    part = path.with_suffix(".part")  # so a crash, or someone playing it meanwhile, never meets half a file
+    try:
+        with wave.open(str(part), "wb") as w:
+            w.setnchannels(CHANNELS)
+            w.setsampwidth(2)
+            w.setframerate(SAMPLE_RATE)
+            w.writeframes(pcm.tobytes())
+        part.replace(path)
+    finally:
+        part.unlink(missing_ok=True)
 
 
 def prepare(source: Path, destination: Path) -> PreparedSound:

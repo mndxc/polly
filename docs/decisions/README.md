@@ -24,3 +24,4 @@ One short file per decision: what was decided, why, and what it rules out. Befor
 | [0018](0018-one-bot-test-on-the-real-polly.md) | One bot: no Polly Test, branches are tried on the real Polly |
 | [0019](0019-clips-named-after-last-words.md) | New clips are named after the last thing said in them |
 | [0020](0020-no-rented-server.md) | Polly stays on the owner's Mac, with no rented server |
+| [0021](0021-who-may-clip-and-post-the-soundboard.md) | Only people in the call can clip it, and only managers can post the soundboard |

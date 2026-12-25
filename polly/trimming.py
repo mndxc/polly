@@ -30,6 +30,8 @@ class Trimming(PollyBase):
             preview = mp3_path(Path(tmp), sound.name)
             try:
                 async with self.trim_lock(sound.id):
+                    if self.library.get(sound.guild_id, sound.id) is None:
+                        raise audio.AudioError("it has just been deleted.")
                     duration, whole = await self._apply_trim(sound, cut_start, cut_end, preview)
             except audio.AudioError as e:
                 activity.refused(interaction, action, str(e))
@@ -53,9 +55,10 @@ class Trimming(PollyBase):
         """Cut the sound from its untrimmed version and remember the cuts. Returns (new length, untrimmed length).
         Call it holding the sound's trim lock."""
         lib = self.library
-        duration, whole = await asyncio.to_thread(
-            trim_sound, lib.sound_path(sound.guild_id, sound.id), lib.original_path(sound.guild_id, sound.id),
-            cut_start, cut_end, preview)
+        async with self._heavy_work:
+            duration, whole = await asyncio.to_thread(
+                trim_sound, lib.sound_path(sound.guild_id, sound.id), lib.original_path(sound.guild_id, sound.id),
+                cut_start, cut_end, preview)
         lib.finish(sound.id, duration)
         lib.set_cuts(sound.id, cut_start, cut_end)
         return duration, whole
@@ -117,6 +120,9 @@ class Trimming(PollyBase):
         await interaction.response.defer()  # Polly will update this post
         async with self.trim_lock(sound_id):  # quick presses take turns, each building on the last
             lib = self.library
+            if (sound := lib.get(sound.guild_id, sound.id)) is None:
+                await refuse(interaction, action, "That sound has just been deleted.")
+                return
             original = lib.original_path(sound.guild_id, sound.id)
             whole = audio.wav_seconds(original if original.exists() else lib.sound_path(sound.guild_id, sound.id))
             cuts = lib.cuts(sound_id)

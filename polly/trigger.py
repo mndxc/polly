@@ -169,6 +169,7 @@ class Transcript:
     keep_seconds: float = KEEP_WORDS_SECONDS
     words: list[Spoken] = field(default_factory=list)
     done_until: dict[int, float] = field(default_factory=dict)  # by person: their speech up to here is in `words`
+    needed_from: list[float] = field(default_factory=list)  # starts of clips being made, which need these words
 
     def add(self, window: Window, words: list[Word]) -> None:
         # Long speech is checked in overlapping pieces: skip words already kept from the previous piece
@@ -177,8 +178,15 @@ class Transcript:
             start, end = window.start + w.start, window.start + w.end
             if start >= kept_until - 0.1 and any(c.isalnum() for c in w.text):  # not a lone "!" from the hint
                 self.words.append(Spoken(window.user_id, start, end, w.text.strip()))
-        too_old = window.end - self.keep_seconds
+        self.forget_old(window.end)
+
+    def forget_old(self, now: float) -> None:
+        """Drop words older than keep_seconds, except those a clip being made right now still needs."""
+        too_old = min([now - self.keep_seconds, *self.needed_from])
         self.words = [w for w in self.words if w.end >= too_old]
+
+    def forget_person(self, user_id: int) -> None:
+        self.words = [w for w in self.words if w.user_id != user_id]
 
     def caught_up(self, checked_until: dict[int, float]) -> None:
         """Everything the tracker has handed out so far has been turned into text."""

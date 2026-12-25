@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import wave
 from pathlib import Path
@@ -55,6 +56,17 @@ class WavSource(discord.AudioSource):
 
     def is_opus(self) -> bool:
         return False
+
+
+class VoiceConnection(voice_recv.VoiceRecvClient):
+    """The add-on's voice connection, minus a crash: it assumed Polly is listening whenever somebody leaves."""
+
+    def _remove_ssrc(self, *, user_id: int) -> None:
+        if self._reader:
+            super()._remove_ssrc(user_id=user_id)
+        else:
+            with contextlib.suppress(KeyError):
+                del self._ssrc_to_id[self._id_to_ssrc.pop(user_id)]
 
 
 class PlayError(Exception):
@@ -110,7 +122,7 @@ async def join_channel(channel) -> discord.VoiceClient:
             await asyncio.sleep(2)
         try:
             vc = await asyncio.wait_for(
-                channel.connect(cls=voice_recv.VoiceRecvClient, self_deaf=False, timeout=JOIN_SECONDS),
+                channel.connect(cls=VoiceConnection, self_deaf=False, timeout=JOIN_SECONDS),
                 JOIN_SECONDS + 5,
             )
             assert isinstance(vc, discord.VoiceClient)
@@ -128,13 +140,11 @@ def _played(error: Exception | None) -> None:
         log.error("Playback failed: %s", error)
 
 
-async def play(member: discord.Member, path: Path) -> discord.VoiceClient:
-    """Play a sound in the member's voice channel. A new sound cuts off the one that's playing, like a soundboard."""
-    vc = await connect(member)
+def play(vc: discord.VoiceClient, path: Path) -> None:
+    """Play a sound into the call. A new sound cuts off the one that's playing, like a soundboard."""
     if vc.is_playing():
         stop_playing(vc)
     vc.play(WavSource(path), after=_played)
-    return vc
 
 
 def stop_playing(vc: discord.VoiceClient) -> None:

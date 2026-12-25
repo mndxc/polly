@@ -47,11 +47,11 @@ def upload(name="air_horn.wav", seconds=1.0, size=1000, content=None):
 async def test_a_press_plays_the_sound_and_counts_it(polly, server, add_sound, robin, monkeypatch):
     sound, played = add_sound("airhorn"), []
 
-    async def play(member, path):
-        played.append((member, path))
-        return MagicMock()
+    async def connect(member):
+        return member
 
-    monkeypatch.setattr(player, "play", play)
+    monkeypatch.setattr(player, "connect", connect)
+    monkeypatch.setattr(player, "play", lambda *args: played.append(args))
     await polly.play_button_pressed(Press(robin), sound.id)
     assert played == [(robin, polly.library.sound_path(server.id, sound.id))]
     assert polly.library.get(server.id, sound.id).plays == 1
@@ -59,10 +59,10 @@ async def test_a_press_plays_the_sound_and_counts_it(polly, server, add_sound, r
 
 @pytest.mark.parametrize("problem", [player.PlayError("Join a voice channel first"), player.JoinError("Couldn't join")])
 async def test_why_it_didnt_play(polly, server, add_sound, robin, monkeypatch, problem):
-    async def play(*_):
+    async def connect(_):
         raise problem
 
-    monkeypatch.setattr(player, "play", play)
+    monkeypatch.setattr(player, "connect", connect)
     sound = add_sound("airhorn")
     await polly.play_button_pressed(press := Press(robin), sound.id)
     assert press.answer == str(problem) and polly.library.get(server.id, sound.id).plays == 0

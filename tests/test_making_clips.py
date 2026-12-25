@@ -74,7 +74,9 @@ async def call(polly, server, monkeypatch):
 
 @pytest.fixture
 def robin(server):
-    return server.add_member("robin")
+    member = server.add_member("robin")
+    member.voice = SimpleNamespace(channel=server.voice)
+    return member
 
 
 @pytest.fixture
@@ -164,6 +166,7 @@ async def test_polly_left_before_the_clip_was_made(call, polly, server, robin):
 
 
 async def test_the_clip_button_brings_polly_in_first(polly, server, robin, monkeypatch):
+    robin.voice = None
     await polly.clip_pressed(press := Press(robin))
     assert "Join a voice channel first" in press.answer
 
