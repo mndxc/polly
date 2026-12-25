@@ -1,6 +1,7 @@
 """A button press is heard as soon as possible."""
 
 import asyncio
+import threading
 import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -12,6 +13,7 @@ import pytest
 from polly import player, replies, sounds
 
 from .conftest import tone, write_wav
+from .fake_discord import Press
 
 
 def seconds_skipped(path):
@@ -157,3 +159,84 @@ def test_pressing_just_as_a_sound_ends_still_plays(call, tmp_path):
 def test_a_sound_that_starts_late_is_still_found(tmp_path):
     path = write_wav(tmp_path / "a.wav", np.concatenate([np.zeros(48000 * 3 + 500), tone(1)]), channels=2)
     assert seconds_skipped(path) == pytest.approx(3 + 500 / 48000 - player.KEEP_BEFORE, abs=0.002)
+
+
+# --- the same, from the buttons people press ---
+
+
+@pytest.fixture
+def in_call(call, polly, server, add_sound, monkeypatch):
+    """Polly is in a call with robin and kit, and has two sounds. Returns (people, sounds)."""
+    monkeypatch.setattr(polly, "start_listening", lambda _: False)
+    call.channel = server.voice
+    server.voice_client = call
+    people = [server.add_member("robin"), server.add_member("kit")]
+    for person in people:
+        person.voice = SimpleNamespace(channel=server.voice)
+    horn, other = add_sound("horn"), add_sound("other")
+    level_sound(polly.library.sound_path(server.id, horn.id), 0.5)
+    level_sound(polly.library.sound_path(server.id, other.id), 0.25, 0.1)
+    return people, (horn, other)
+
+
+async def pressed(polly, person, sound):
+    press = Press(person)
+    await polly.play_button_pressed(press, sound.id)
+    assert press.is_done() and press.answers == []  # Discord got its answer, and nobody sees a message
+
+
+async def test_two_people_spamming_buttons(polly, server, call, in_call):
+    people, (horn, other) = in_call
+    await pressed(polly, people[0], horn)
+    stream = call._player
+    for _ in range(5):
+        await asyncio.gather(*(pressed(polly, person, sound) for person in people for sound in (horn, other)))
+    await pressed(polly, people[1], other)
+    assert call._player is stream  # one stream all along, not a new one for each press
+    await asyncio.to_thread(wait_until, lambda: not stream.is_alive())
+    whole = [data for data in call.sent if data != discord.player.OPUS_SILENCE]
+    assert whole == call.sent[:len(whole)]
+    assert [polly.library.get(server.id, s.id).plays for s in (horn, other)] == [11, 11]  # and every press counts
+
+
+async def test_stop_still_stops_after_spamming_and_the_next_press_plays(polly, call, in_call):
+    (robin, _), (horn, other) = in_call
+    for _ in range(3):
+        await pressed(polly, robin, horn)
+    stream = call._player
+    assert await player.stop(robin.guild)
+    await asyncio.to_thread(wait_until, lambda: not stream.is_alive())
+    assert not call.is_playing()
+    call.sent.clear()
+    await pressed(polly, robin, other)
+    await asyncio.to_thread(wait_until, lambda: call.sent)
+    assert call.sent[0] != discord.player.OPUS_SILENCE
+
+
+async def test_a_missing_file_doesnt_cut_off_what_is_playing(polly, server, call, in_call):
+    (robin, _), (horn, other) = in_call
+    await pressed(polly, robin, horn)
+    polly.library.sound_path(server.id, other.id).unlink()
+    await polly.play_button_pressed(press := Press(robin), other.id)
+    assert "is missing" in press.answer and call.is_playing()
+
+
+def test_switching_never_mixes_two_sounds(tmp_path):
+    """Discord's thread reads while presses switch the sound: each piece must come from one sound only."""
+    loud, soft = (player.WavSource(level_sound(tmp_path / f"{n}.wav", n / 4, 0.1)) for n in (1, 2))
+    whole = {loud.read(), soft.read()}
+    source, stop = player.WavSource(tmp_path / "1.wav"), threading.Event()
+
+    def spam():
+        while not stop.is_set():
+            source.switch_to(soft)
+            source.switch_to(loud)
+
+    presses = threading.Thread(target=spam)
+    presses.start()
+    try:
+        pieces = {source.read() for _ in range(3000)}
+    finally:
+        stop.set()
+        presses.join()
+    assert pieces <= whole | {b""}

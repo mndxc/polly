@@ -8,6 +8,7 @@ Add an entry at the end of each work session. When this page gets long, move the
 **Done**
 - **Pressing while a sound plays swaps the sound inside the running stream** (`WavSource.switch_to`). Before, discord.py ended the old stream with 0.1 s of silence, which landed in front of the new sound in all 24 restarts timed; now in none.
 - **A 60-second sound starts in 11 ms instead of 38** (Polly's own part), because it stops looking for the start once it finds it.
+- **Tests in `tests/test_fast_play.py`** run discord.py's real playback: two people spamming buttons, stopping, a missing file, and pressing just as a sound ends.
 
 **Good to know**
 - What's left is mostly the trip through Discord and the owner's Mac, so Polly can't match Discord's own soundboard. That one suits a few short favourites (Server Settings → Soundboard).
