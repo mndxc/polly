@@ -131,7 +131,7 @@ def wait_until(ready):
 
 
 def test_pressing_again_restarts_with_no_silence_between(call, tmp_path):
-    horn, other = level_sound(tmp_path / "1.wav", 0.5), level_sound(tmp_path / "2.wav", 0.25, 0.1)
+    horn, other = level_sound(tmp_path / "1.wav", 0.5, 10), level_sound(tmp_path / "2.wav", 0.25, 0.1)
     player.play(call, horn)
     wait_until(lambda: len(call.sent) > 3)
     for _ in range(10):  # spamming the button
@@ -174,8 +174,8 @@ def in_call(call, polly, server, add_sound, monkeypatch):
     for person in people:
         person.voice = SimpleNamespace(channel=server.voice)
     horn, other = add_sound("horn"), add_sound("other")
-    level_sound(polly.library.sound_path(server.id, horn.id), 0.5)
-    level_sound(polly.library.sound_path(server.id, other.id), 0.25, 0.1)
+    level_sound(polly.library.sound_path(server.id, horn.id), 0.5, 10)  # so neither ends by itself on a slow computer
+    level_sound(polly.library.sound_path(server.id, other.id), 0.25, 10)
     return people, (horn, other)
 
 
@@ -193,6 +193,7 @@ async def test_two_people_spamming_buttons(polly, server, call, in_call):
         await asyncio.gather(*(pressed(polly, person, sound) for person in people for sound in (horn, other)))
     await pressed(polly, people[1], other)
     assert call._player is stream  # one stream all along, not a new one for each press
+    await player.stop(server)
     await asyncio.to_thread(wait_until, lambda: not stream.is_alive())
     whole = [data for data in call.sent if data != discord.player.OPUS_SILENCE]
     assert whole == call.sent[:len(whole)]
