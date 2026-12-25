@@ -57,6 +57,7 @@ class Polly(Clipping, Sounds):
         if self.voice_trigger:
             self._background(self.listen_for_clip_that())
         self._background(self.keep_in_voice())
+        self._background(self.forget_old())
         # "Stop" from macOS (tools/live.py) or Linux: shut down properly, leaving voice first. Ctrl+C already does.
         with contextlib.suppress(NotImplementedError, AttributeError):  # Windows has no SIGTERM handlers here
             asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, lambda: self._background(self.close()))

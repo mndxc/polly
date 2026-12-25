@@ -32,7 +32,7 @@ If you press another sound while one is playing, the new one replaces the old on
 5. **Too long?** The clip's post in #clips has a picture with a row for each person who talked, showing how loud they were over time, with a seconds ruler underneath. The part that's kept is orange. Look where the funny bit is, then pick a time in **Starts at** and **Ends at**. (Once you've picked a start, **Ends at** only lists times after it.) Use the **¼ s** buttons to fine-tune. After each change the picture and the player on the post show the new version, so listen and adjust until it's right. **🔊 Play in voice** plays it to everyone; **↩️ Undo trim** brings back the whole clip. (For an uploaded sound, type `/trim` with the seconds to cut instead.)
 
 Good to know:
-- While you're in voice, Polly is listening, but it only remembers the **last 60 seconds**, in memory. Nothing is saved unless someone clips, and it forgets everything when it leaves.
+- While you're in voice, Polly is listening, but it only remembers the **last 60 seconds**, in memory. Nothing is saved unless someone clips, and it forgets everything when it leaves or moves to another channel. Only people in the call can clip it.
 - To hear “clip that”, Polly turns what you say into text **on its own computer** (nothing is sent to an outside company) and checks it for the phrase. It keeps the text in memory for 60 seconds, like the audio, so a clip's post can show who said what. The only text ever saved is that caption and the clip's name, which quotes the last thing said. For the clip's picture Polly also saves how loud each person was in it (just loudness, not their voice).
 - **Clip as often as you like**, even right after someone else. Each clip is the last 15 seconds, without your “clip that” at the end.
 - **Don't want your voice in clips?** Type `/privacy` and choose *Leave me out of clips*.
@@ -70,6 +70,8 @@ Buttons stay where they are: new ones go at the end, and renaming one doesn't mo
 |---|---|
 | "Join a voice channel first" | Click a voice channel on the left, then press the button again. |
 | "Nobody said anything in the last 15 seconds" | Polly heard only silence. Is your microphone on? Discord's push-to-talk only sends sound while you hold the key. |
+| "You can only clip a call you're in" | Join the voice channel Polly is in, or type `/join` to bring it to yours. |
+| "The soundboard is full" | It holds 500 sounds. Delete one you don't use. |
 | "There's already a sound called…" | Press **➕ Add a sound** again and pick a different name. |
 | Nothing happens when you press a button | Wait 5 seconds and try again. If it still doesn't work, Polly may be switched off: tell whoever runs Polly. |
 | Your message in the soundboard channel disappeared | That channel is just for the buttons. Chat in another channel. |
@@ -82,9 +84,9 @@ Forgot something? Press **❓ How to use** on the soundboard for a short version
 
 ## For whoever sets Polly up
 
-- Make a text channel called `#soundboard`: Polly puts the soundboard there by itself (or type `/panel` in any channel). Give Polly the **Manage Messages** permission in that channel so it can keep it tidy.
+- Make a text channel called `#soundboard`: Polly puts the soundboard there by itself (or type `/panel` in any channel; you need **Manage Server** for that). Give Polly the **Manage Messages** permission in that channel so it can keep it tidy.
 - Make a text channel called `#clips`: Polly posts new clips and sounds there. Without one, it posts them in the voice channel's chat.
-- Running `/panel` again replaces the old soundboard in that channel, so it's safe to redo.
+- Running `/panel` again replaces the old soundboard in that channel, so it's safe to redo. To take a soundboard down, delete its messages: Polly then leaves that channel's chat alone.
 - `/autojoin off` stops Polly joining voice by itself; `/autojoin on` turns it back on.
 - If Polly drops out of voice while you're still there, wait a minute: it comes back by itself. If it doesn't, type `/join`.
 - `/voiceclip off` stops “clip that” from making clips (the button still works); `/voiceclip on` turns it back on.

@@ -12,7 +12,7 @@ Polly is made for a computer you already have. A rented Linux server is a possib
 |---|---|
 | **Computer** | A Mac with Apple silicon, or a Windows or Linux PC. It has to stay on |
 | **Memory** | About 1 GB free on a Mac, or 0.5 GB elsewhere |
-| **Disk** | About 2 GB, plus your clips |
+| **Disk** | About 2 GB, plus your clips: up to 11 MB per minute of sound, twice that if trimmed. Polly stops saving at 500 sounds per server, or when less than 2 GB is free |
 | **Software** | Python 3.12, and on macOS and Linux the Opus audio library |
 
 ### Will it slow down a game on the same computer?

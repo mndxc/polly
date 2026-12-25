@@ -30,7 +30,8 @@ class PollyBase(discord.Client):
 
     def __init__(self, library: Library):
         intents = discord.Intents.default()  # guilds and voice states; no message content needed
-        super().__init__(intents=intents)
+        # Names and captions are other people's words: "@everyone" in one mustn't notify anybody
+        super().__init__(intents=intents, allowed_mentions=discord.AllowedMentions.none())
         self.library = library
         self.buffers: dict[int, recorder.VoiceBuffer] = {}  # by server
         self.sent_away: set[int] = set()  # guilds where /leave was used: keep_in_voice doesn't rejoin until people move
@@ -42,6 +43,8 @@ class PollyBase(discord.Client):
         self._join_locks: dict[int, asyncio.Lock] = {}
         self._notice_locks: dict[int, asyncio.Lock] = {}
         self._trim_locks: dict[int, asyncio.Lock] = {}  # per sound: quick presses take turns
+        # Uploads and trims take over 100 MB each while they're worked on: two at a time, the rest wait their turn
+        self._heavy_work = asyncio.Semaphore(2)
         self._clip_locks: dict[int, asyncio.Lock] = {}
         self._last_clip: dict[int, tuple[float, str]] = {}  # server -> (when, clip name)
         self._transcripts: dict[int, trigger.Transcript] = {}  # by server: who said what in the last minute

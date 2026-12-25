@@ -47,6 +47,7 @@ class Counts:
     kept: int = 0
     unknown_speaker: int = 0  # arrived before Discord told us who it was
     left_out: int = 0  # from someone who used /privacy to leave themselves out
+    elsewhere: int = 0  # from someone who isn't in Polly's channel (still on their way when Polly moved)
     dave_failed: int = 0
     dave_failed_when: list[float] = field(default_factory=list)  # seconds after listening started (first 200)
     padding_removed: int = 0
@@ -100,8 +101,18 @@ class VoiceBuffer:
             stream.packets.append(packet)
             self.counts.kept += 1
             too_old = packet.arrival - self.keep_seconds
-            while stream.packets and stream.packets[0].arrival < too_old:
+            while stream.packets[0].arrival < too_old:
                 stream.packets.popleft()
+
+    def forget_old(self) -> None:
+        """Drop everything older than keep_seconds. Called every second, so it also goes for people who went quiet."""
+        with self._lock:
+            too_old = self.clock() - self.keep_seconds
+            for ssrc, stream in list(self._streams.items()):
+                while stream.packets and stream.packets[0].arrival < too_old:
+                    stream.packets.popleft()
+                if not stream.packets:
+                    del self._streams[ssrc]
 
     def snapshot(self) -> list[list[Packet]]:
         """A copy of what's kept right now, one list per audio stream."""
@@ -109,11 +120,8 @@ class VoiceBuffer:
 
     def snapshot_by_user(self) -> list[tuple[int, list[Packet]]]:
         """A copy of what's kept right now: (whose it is, packets) per audio stream."""
+        self.forget_old()
         with self._lock:
-            too_old = self.clock() - self.keep_seconds
-            for ssrc in [s for s, stream in self._streams.items()
-                         if not stream.packets or stream.packets[-1].arrival < too_old]:
-                del self._streams[ssrc]
             return [(stream.user_id, list(stream.packets)) for stream in self._streams.values()]
 
     def recent(self, since: float) -> dict[int, list[list[Packet]]]:
@@ -208,9 +216,43 @@ def _decode_burst(burst: list[_Item], decoder: Any):
 # --- hooking into a voice connection ---
 
 
+class _ReaderOnItsOwn:
+    """Stands in for the add-on's reader in that reader's own threads.
+
+    When one of them ends, it tells the voice connection to stop listening. If Polly has started listening again by
+    then, that would stop the new reader, and Polly would go deaf. This only lets a reader stop itself.
+    """
+
+    def __init__(self, vc, reader):
+        self.__dict__.update(_vc=vc, _reader=reader, voice_client=self)
+
+    def stop_listening(self) -> None:
+        if self._vc._reader is self._reader:
+            self._vc.stop_listening()
+
+    def __getattr__(self, name):  # everything else is the reader's
+        return getattr(self._reader, name)
+
+    def __setattr__(self, name, value) -> None:  # the threads report their errors on it
+        setattr(self._reader, name, value)
+
+
+def _end_timer(timer) -> None:
+    """End the add-on's speaking-timer thread. Its own way only wakes the thread for an instant, which it often
+    missed when nobody had spoken: then it stayed around forever, holding on to the whole old connection."""
+    timer._end_thread.set()
+    timer.speaking_timer_event.set()
+
+
 def listen(vc, buffer: VoiceBuffer) -> None:
     """Start keeping audio from this voice connection (a voice_recv.VoiceRecvClient) in the buffer."""
     from discord.ext import voice_recv
+    from discord.ext.voice_recv.reader import UDPKeepAlive
+
+    # The add-on's keepalive sends in a way macOS refuses on discord.py's connected socket, then tries again at once,
+    # forever: a whole processor core for as long as the call lasts. Elsewhere it sleeps 83 minutes at a time, so it
+    # outlives the call. discord.py keeps the connection alive itself, so this one never runs.
+    UDPKeepAlive.run = lambda self: None  # type: ignore[method-assign]
 
     class NoSink(voice_recv.AudioSink):  # the add-on wants one, but packets never reach it
         def wants_opus(self) -> bool:
@@ -224,11 +266,11 @@ def listen(vc, buffer: VoiceBuffer) -> None:
 
     buffer.start()
     vc.listen(NoSink())
-    # The add-on's keepalive sends in a way macOS refuses on discord.py's connected socket, then tries again at once,
-    # forever: a whole processor core for as long as the call lasts. discord.py keeps the connection alive itself.
-    vc._reader.keepalive.stop()
+    reader = vc._reader
+    reader.packet_router.reader = reader.event_router.reader = _ReaderOnItsOwn(vc, reader)
+    reader.speaking_timer.stop = lambda: _end_timer(reader.speaking_timer)
     # Take each packet straight after transport decryption, before the add-on's reorder buffer and decoder.
-    vc._reader.packet_router.feed_rtp = lambda packet: _receive(vc, buffer, packet)
+    reader.packet_router.feed_rtp = lambda packet: _receive(vc, buffer, packet)
 
 
 def _receive(vc, buffer: VoiceBuffer, packet) -> None:
@@ -246,6 +288,10 @@ def _receive(vc, buffer: VoiceBuffer, packet) -> None:
         user_id = vc._ssrc_to_id.get(packet.ssrc)
         if user_id is None:
             buffer.counts.unknown_speaker += 1
+            return
+        state = vc.guild._voice_state_for(user_id)
+        if state is not None and state.channel is not None and state.channel != vc.channel:
+            buffer.counts.elsewhere += 1  # Polly just moved: the last of the old channel's audio
             return
         session = vc._connection.dave_session
         if session is not None and vc._connection.dave_protocol_version and data != OPUS_SILENCE:

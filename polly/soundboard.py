@@ -72,7 +72,8 @@ class Soundboard(PollyBase):
                 await channel.get_partial_message(start.message_id).edit(
                     content=panel.start_text(self.library.is_tidy(channel.id)), view=panel.StartView())
             except discord.NotFound:
-                self.library.remove_panel(start.message_id)
+                self.start_message_gone(guild_id, channel.id, start.message_id)
+        whole_board = self.library.start_message(channel.id) is not None
         existing = sorted((p for p in existing if p.page >= 0), key=lambda p: p.page)
         for page, page_sounds in enumerate(sound_pages):
             text, view = panel.build(page_sounds, page, len(sound_pages))
@@ -82,6 +83,8 @@ class Soundboard(PollyBase):
                     continue
                 except discord.NotFound:  # someone deleted the message: post a new one
                     self.library.remove_panel(existing[page].message_id)
+            if not whole_board:
+                continue  # someone is taking the soundboard down: don't put it back
             message = await channel.send(text, view=view)
             self.library.add_panel(guild_id, channel.id, message.id, page)
         for extra in existing[len(sound_pages):]:  # fewer pages than before
@@ -90,6 +93,23 @@ class Soundboard(PollyBase):
                 await channel.get_partial_message(extra.message_id).delete()
 
     # --- keeping the channel tidy ---
+
+    def start_message_gone(self, guild_id: int, channel_id: int, message_id: int) -> None:
+        """Someone deleted the soundboard's start message: from now on the channel is a normal one again."""
+        self.library.remove_panel(message_id)
+        self.library.set_tidy(guild_id, channel_id, False)
+        log.info("The soundboard's start message was deleted, so channel %s isn't kept tidy any more. "
+                 "/panel puts the soundboard back", channel_id)
+
+    async def on_raw_message_delete(self, payload: discord.RawMessageDeleteEvent) -> None:
+        if payload.guild_id and self.library.start_message(payload.channel_id) == payload.message_id:
+            self.start_message_gone(payload.guild_id, payload.channel_id, payload.message_id)
+
+    async def on_raw_bulk_message_delete(self, payload: discord.RawBulkMessageDeleteEvent) -> None:
+        start = self.library.start_message(payload.channel_id)
+        if payload.guild_id and start in payload.message_ids:
+            assert start is not None
+            self.start_message_gone(payload.guild_id, payload.channel_id, start)
 
     async def on_message(self, message: discord.Message) -> None:
         if message.guild is None or not self.library.is_tidy(message.channel.id):
@@ -100,7 +120,8 @@ class Soundboard(PollyBase):
 
     async def _tidy_later(self, message: discord.Message) -> None:
         await asyncio.sleep(TIDY_AFTER_SECONDS)
-        await self._tidy(message)
+        if self.library.is_tidy(message.channel.id):  # it may have been turned off meanwhile
+            await self._tidy(message)
 
     async def _tidy(self, message: discord.Message) -> None:
         if self.library.is_panel_message(message.id) or message.pinned:

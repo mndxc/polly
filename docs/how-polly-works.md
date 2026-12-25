@@ -13,6 +13,8 @@ Red marks the clipping path. Saying "clip that" and pressing the button lead to 
 3. **Polly saves the last 15 seconds**, without the "clip that" itself: the voice of whoever said it goes quiet just as they start the phrase, while everyone else is kept. The clip is named after the last thing said in it, such as *The goat has the car keys* (or *clip 1*, *clip 2*… if there's nothing to go on), and posted in the **#clips** channel with an MP3 to listen to and a caption of who said what in it.
 4. **Its button appears** on the soundboard. Its post in #clips also has a picture of the clip, with one row per person showing how loud they were, so you can see who talked when. Two menus, **Starts at** and **Ends at**, trim it (each lists only times that fit with the other), and ¼ s buttons fine-tune. The picture and the post's MP3 update each time, so you can listen before playing it to everyone. **Undo trim** brings back the whole clip. **Rename** gives its button a better name, and **Delete** removes it.
 
+Only people in the call can clip it.
+
 Measured in Polly Lab: a clip was posted 1.2 seconds after a pause, or 2.6–3.2 seconds when said mid-sentence. Anyone can clip again straight away, as often as things stay funny, even right after someone else. Each clip is always the full 15 seconds, so clips close together share some of the same moments. Only one person saying "clip that, clip that!" within 3 seconds makes one clip.
 
 ## It joins and leaves by itself
@@ -21,11 +23,11 @@ When someone joins voice, Polly joins the busiest voice channel (never the AFK o
 
 ## Audio is forgotten after 60 seconds
 
-Polly keeps the compressed audio in memory only and saves nothing until someone clips. The words Whisper hears are also kept in memory for just 60 seconds, so a clip's post can show who said what in it. The only words kept after that are the ones in a clip's caption and its name. For a clip's picture Polly also saves how loud each person was in that clip (a list of numbers, not their voice); the log only notes who said "clip that", the clip's name, and how many people were in the call. `/privacy` leaves your voice out of clips, and `/voiceclip off` turns off the spoken trigger for the server.
+Polly keeps the compressed audio in memory only and saves nothing until someone clips. It also forgets everything when it leaves or moves to another channel. The words Whisper hears are kept in memory for just 60 seconds too, so a clip's post can show who said what in it. The only words kept after that are the ones in a clip's caption and its name. For a clip's picture Polly also saves how loud each person was in that clip (a list of numbers, not their voice); the log only notes who said "clip that", the clip's name, and how many people were in the call. `/privacy` leaves your voice out of clips, and `/voiceclip off` turns off the spoken trigger for the server.
 
 ## The soundboard is a channel of buttons
 
-The **#soundboard** channel has a start message with **Clip that**, **Add a sound**, **Stop** and **How to use** buttons, then a button for every sound, clips and uploads alike, oldest first and 25 to a message, so buttons stay put and new ones go at the end. Polly puts it there by itself, and adds each new sound's button straight away. Anything else posted in that channel disappears after a minute, so it stays tidy. Polly's news (new clips, new sounds, "I'm listening") goes to **#clips** instead. A server without a #clips channel gets it in the voice channel's chat.
+The **#soundboard** channel has a start message with **Clip that**, **Add a sound**, **Stop** and **How to use** buttons, then a button for every sound, clips and uploads alike, oldest first and 25 to a message, so buttons stay put and new ones go at the end. Polly puts it there by itself, and adds each new sound's button straight away. Anything else posted in that channel disappears after a minute, so it stays tidy, until someone deletes the start message. It holds up to 500 sounds. Polly's news (new clips, new sounds, "I'm listening") goes to **#clips** instead. A server without a #clips channel gets it in the voice channel's chat.
 
 ## Polly runs on a Mac that stays on
 
@@ -43,7 +45,7 @@ The real Polly runs all the time on the owner's Mac: it starts when the Mac does
 | `/upload` | Add a sound file (the **Add a sound** button does the same) |
 | `/play`, `/stop` | Play a sound by name, or stop the one playing |
 | `/sounds` | List all sounds |
-| `/panel` | Post the soundboard in this channel (Polly does this in #soundboard by itself) |
+| `/panel` | Post the soundboard in this channel (Polly does this in #soundboard by itself). Only for people who can manage the server |
 | `/join`, `/leave` | Bring Polly into your voice channel, or send it away |
 | `/autojoin`, `/voiceclip` | Turn auto-joining or the spoken "clip that" on or off |
 | `/privacy` | Choose whether your voice can be in clips |

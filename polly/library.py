@@ -8,12 +8,15 @@ so every trim starts from the whole sound and can be undone.
 from __future__ import annotations
 
 import re
+import shutil
 import sqlite3
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
 MAX_NAME_LENGTH = 32
+MAX_SOUNDS = 500  # per server: at 11 MB a minute, about 6 GB of the longest sounds (twice that if all are trimmed)
+MIN_FREE_BYTES = 2 * 1024**3  # leave the computer this much room
 
 
 @dataclass
@@ -45,6 +48,10 @@ def clean_name(name: str) -> str:
     if len(name) > MAX_NAME_LENGTH:
         raise InvalidName(f"Names can be at most {MAX_NAME_LENGTH} characters.")
     return name
+
+
+class LibraryFull(Exception):
+    """There's no room for another sound. The message is shown to the person."""
 
 
 class Library:
@@ -85,6 +92,9 @@ class Library:
                 cut_start REAL NOT NULL,
                 cut_end REAL NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS last_sound_id (
+                id INTEGER NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS panels (
                 message_id INTEGER PRIMARY KEY,
                 guild_id INTEGER NOT NULL,
@@ -115,15 +125,17 @@ class Library:
         return self.data_dir / "sounds" / str(guild_id) / f"{sound_id}.voices.json"
 
     def next_clip_name(self, guild_id: int) -> str:
-        """"clip 1", "clip 2"…: one more than the highest number in use."""
+        """"clip 1", "clip 2"…: one more than the highest number in use. Numbers of 7 digits or more don't count:
+        someone made those up, and counting on from a very long one gives a name that's too long to save."""
         rows = self.db.execute("SELECT name FROM sounds WHERE guild_id = ? AND name LIKE 'clip %'", (guild_id,))
-        numbers = [int(m[1]) for (name,) in rows if (m := re.fullmatch(r"clip (\d+)", name, re.IGNORECASE))]
-        return f"clip {max(numbers, default=0) + 1}"
+        numbers = [int(m[1]) for (name,) in rows if (m := re.fullmatch(r"clip ([0-9]{1,6})", name, re.IGNORECASE))]
+        return self.free_name(guild_id, f"clip {max(numbers, default=0) + 1}")
 
     def free_name(self, guild_id: int, name: str) -> str:
         """The name, or "name 2", "name 3"… if it's taken (shortened if needed to make room for the number)."""
         free, number = name, 1
-        while self.find(guild_id, free) is not None:
+        while self.db.execute("SELECT 1 FROM sounds WHERE guild_id = ? AND name = ?",  # uploads in progress count too
+                              (guild_id, free)).fetchone():
             number += 1
             ending = f" {number}"
             short = name
@@ -133,15 +145,33 @@ class Library:
             free = short + ending
         return free
 
+    def check_room(self, guild_id: int) -> None:
+        """Raises LibraryFull if this server or the computer has no room for another sound."""
+        (count,) = self.db.execute("SELECT COUNT(*) FROM sounds WHERE guild_id = ?", (guild_id,)).fetchone()
+        if count >= MAX_SOUNDS:
+            raise LibraryFull(f"The soundboard is full ({MAX_SOUNDS} sounds). Delete one first.")
+        if shutil.disk_usage(self.data_dir).free < MIN_FREE_BYTES:
+            raise LibraryFull("The computer Polly runs on is almost out of disk space. Tell whoever runs Polly.")
+
+    def _new_id(self) -> int:
+        """A number no sound has had before. (SQLite would hand out a deleted sound's number again, and buttons
+        left over from that one would then work on the new sound.)"""
+        (last,) = self.db.execute("SELECT max(coalesce((SELECT max(id) FROM last_sound_id), 0), "
+                                  "coalesce((SELECT max(id) FROM sounds), 0))").fetchone()
+        self.db.execute("DELETE FROM last_sound_id")
+        self.db.execute("INSERT INTO last_sound_id (id) VALUES (?)", (last + 1,))
+        return last + 1
+
     def reserve(self, guild_id: int, name: str, added_by: int) -> Sound:
         """Add a sound entry (duration filled in later by finish). Raises InvalidName if the name is taken."""
         name = clean_name(name)
         try:
             cur = self.db.execute(
-                "INSERT INTO sounds (guild_id, name, duration, added_by, added_at) VALUES (?, ?, 0, ?, ?)",
-                (guild_id, name, added_by, datetime.now(UTC).isoformat()),
+                "INSERT INTO sounds (id, guild_id, name, duration, added_by, added_at) VALUES (?, ?, ?, 0, ?, ?)",
+                (self._new_id(), guild_id, name, added_by, datetime.now(UTC).isoformat()),
             )
         except sqlite3.IntegrityError:
+            self.db.rollback()
             raise InvalidName(f"There's already a sound called “{name}”.") from None
         self.db.commit()
         assert cur.lastrowid is not None  # it always has one after an INSERT

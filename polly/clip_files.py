@@ -78,7 +78,9 @@ def mix_without_phrase(render, streams: list[tuple[int, list[recorder.Packet]]],
 def trim_sound(current: Path, original: Path, cut_start: float, cut_end: float, preview: Path) -> tuple[float, float]:
     """Trim from the untrimmed version (saved the first time). Returns (new length, untrimmed length)."""
     if not original.exists():
-        shutil.copyfile(current, original)
+        part = original.with_suffix(".part")  # half an original would be trusted as the whole sound
+        shutil.copyfile(current, part)
+        part.replace(original)
     whole = audio.decode(original)
     kept = audio.cut(whole, cut_start, cut_end)
     leveled, _ = audio.level(kept)

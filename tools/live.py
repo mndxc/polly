@@ -80,12 +80,14 @@ def setup() -> None:
     run(PYTHON, "-m", "pip", "install", "--quiet", "-r", LIVE / "requirements.txt")
     env = LIVE / ".env"
     if not env.exists():
+        env.touch(mode=0o600)  # the token is a password: only this account may read it
         env.write_text(
             "# The Polly bot's token (Developer Portal → the Polly app → Bot → Reset Token).\n"
             "# This file is never committed.\n"
             "DISCORD_BOT_TOKEN=\n",
             encoding="utf-8",
         )
+    env.chmod(0o600)
     print("\nDone.")
     if not token_is_set():
         print(f"Next: put the real Polly bot's token in {env}\n"

@@ -4,6 +4,22 @@ The maintainer's working notes, newest first: what was done, what's unproven, an
 
 Add an entry at the end of each work session. When this page gets long, move the oldest entries to `archive/`: [2026-12-11 and 12](archive/status-2026-12.md).
 
+## 2026-12-24: Everything the adversarial review found, fixed (owner)
+**Done**
+- **A review that tried to break Polly** found six serious problems and a list of smaller ones. All are fixed; the changelog lists them, and decision 0021 has the new rules.
+- **Found while fixing:** one of the add-on's threads often never ended if nobody had spoken, and someone leaving before Polly was listening caused an error in the voice connection (in the log once).
+- **`tests/test_abuse.py`:** 29 of its 30 tests fail on the old code. They cover memory, threads and misuse, which the older tests didn't look at.
+
+**Good to know**
+- Discord registers the commands again at the next start, because `/panel` changed.
+- Making a 60-second clip with 10 people takes about 400 MB for a few seconds. Left as it is.
+- PyNaCl and Pillow each have a known problem in parts Polly doesn't use. discord.py doesn't allow the newer PyNaCl yet.
+
+**Next**
+- **Tried alone in Polly Lab, and worked:** the clip button, "clip that", rejoining and pressing a sound, trim, rename, delete, `/clip` refused from outside the call, both hostile uploads refused, and `/panel` cleanup ending when its message is deleted. Memory stayed near 890 MB.
+- **Still to try, with others:** an old channel's audio being forgotten when Polly moves (one stays in A, another presses a sound from B), two people clipping at once, `/privacy`, `/panel` from someone who isn't a manager, and a long call.
+- Four very short "clip that"s (0.6 to 0.7 s) were ignored by the second check. The owner doesn't remember whether they were real. Say it alone on purpose a few times to find out.
+
 ## 2026-12-24: One listening notice (owner)
 **Done**
 - **"Polly is listening" notices no longer fill #clips.** Each call, restart and reconnect left one behind, 30 so far. Now there's one while Polly listens, posted silently, and none when it doesn't. Old ones are removed too, among the latest 500 messages.

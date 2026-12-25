@@ -20,6 +20,7 @@ def connection():
         address, port = discord_side.getsockname()
         ours.connect((address, port))
         vc = MagicMock(mode="aead_xchacha20_poly1305_rtpsize", secret_key=bytes(32), _ssrc_to_id={10: 1})
+        vc.guild._voice_state_for.return_value = None
         vc._connection = SimpleNamespace(socket=ours, endpoint_ip=address, voice_port=port, dave_session=None,
                                          add_socket_listener=MagicMock(), remove_socket_listener=MagicMock())
 

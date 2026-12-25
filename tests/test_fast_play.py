@@ -55,15 +55,15 @@ def press(tmp_path, monkeypatch):
     async def go(play, fails=False):
         events = []
 
-        async def playing(*_):
-            events.append("playing")
+        async def bring_to(_):
             return play()
 
-        monkeypatch.setattr(player, "play", playing)
+        monkeypatch.setattr(player, "play", lambda *_: events.append("playing"))
         interaction = SimpleNamespace(
             user=MagicMock(spec=discord.Member), type=discord.InteractionType.component,
             response=Response(events, fails), followup=SimpleNamespace(send=AsyncMock()))
-        polly = SimpleNamespace(library=MagicMock(sound_path=lambda *_: path), start_listening=MagicMock())
+        polly = SimpleNamespace(library=MagicMock(sound_path=lambda *_: path), start_listening=MagicMock(),
+                                bring_to=bring_to, _join_locks={})
         sound = SimpleNamespace(name="x", id=1, guild_id=1)
         return await sounds.Sounds.play_sound(polly, interaction, sound, "button"), events, interaction
 

@@ -44,7 +44,9 @@ Each part is a class, and they build on each other in one direction only: `base`
 ## Things that are easy to break
 
 - **Voice encryption.** Discord requires end-to-end encryption (DAVE). The receive add-on doesn't decrypt it, so `recorder` does. That depends on exact library versions, explained in `requirements.txt`.
-- **The add-on's keepalive.** On macOS it retried a failing send non-stop, using a whole processor core during calls. `recorder` stops it, and `tests/test_listening.py` checks.
+- **The add-on's threads.** `recorder` works around three problems in them; `tests/test_listening.py` and `tests/test_abuse.py` check. The keepalive used a whole processor core on macOS, so it never runs. A reader that was ending also stopped the one that replaced it. The speaking timer often never ended.
+- **Uploads are hostile until proven otherwise.** `audio.decode` only opens the file types it lists, and checks the length before converting. FFmpeg also reads playlists, which can point at any file on the computer.
+- **A sound's number is never used twice**, because buttons in old messages still carry it. `library` keeps the last one.
 - **Late packets.** `recorder` sorts packets itself, because the add-on's own reordering threw late ones away.
 - **Repeated words are real.** Whisper treats repetition as a mistake and retries, which made it fall behind. `trigger` allows one attempt only.
 - **One bot, one program.** Two programs sharing a bot token would both answer every button.
