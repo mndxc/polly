@@ -16,7 +16,9 @@ Add an entry at the end of each work session. When this page gets long, move the
 - PyNaCl and Pillow each have a known problem in parts Polly doesn't use. discord.py doesn't allow the newer PyNaCl yet.
 
 **Next**
-- Not yet tried in Discord. Alone: clipping, moving channels, the test uploads, taking a soundboard down. With others: two people clipping, `/privacy`, and `/panel` from someone who isn't a manager.
+- **Tried alone in Polly Lab, and worked:** the clip button, "clip that", rejoining and pressing a sound, trim, rename, delete, `/clip` refused from outside the call, both hostile uploads refused, and `/panel` cleanup ending when its message is deleted. Memory stayed near 890 MB.
+- **Still to try, with others:** an old channel's audio being forgotten when Polly moves (one stays in A, another presses a sound from B), two people clipping at once, `/privacy`, `/panel` from someone who isn't a manager, and a long call.
+- Four very short "clip that"s (0.6 to 0.7 s) were ignored by the second check. The owner doesn't remember whether they were real. Say it alone on purpose a few times to find out.
 
 ## 2026-12-24: One listening notice (owner)
 **Done**
